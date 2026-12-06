@@ -1,5 +1,6 @@
-// Creation timestamp of a proof. Informative only: it is NOT covered by the
-// zero-knowledge proof, so anyone holding the proof can change it.
+// Creation timestamp of a proof. Taken from the prover's clock (so the prover
+// may choose it), then bound to the proof as public inputs (created_at and
+// created_zone): holders of the proof cannot change it.
 //
 // Stored as the generating computer's local wall time with its UTC offset
 // (RFC 3339, e.g. "2026-12-06T15:42:10+01:00") plus its IANA time zone name,
