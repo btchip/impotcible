@@ -4,7 +4,8 @@ import { prove, verifyBundle, setApiFactory, getApi, fromBase64 } from './lib/pr
 import { decodeFile, startCamera, decodeProofImage } from './scan.js';
 import { renderCard } from './card.js';
 import { decodeCompact, fromChunks } from './lib/compact.js';
-import { euro, frDate, amountClaim } from './wording.js';
+import { euro, frDate, amountClaim, formatStamp } from './wording.js';
+import { localStamp } from './lib/timestamp.js';
 import circuit from './circuit/impotcible.json';
 import vkInfo from './circuit/vk.json';
 
@@ -220,6 +221,7 @@ $('prove-btn').addEventListener('click', async () => {
     threshold: parseAmount($('threshold').value),
     domain: $('domain-box').open ? $('domain').value.trim().toLowerCase() : '',
   };
+  const stamp = localStamp(); // when the proof is requested, from this computer's clock
   $('prove-btn').disabled = true;
   $('result').hidden = true;
   $('progress').hidden = false;
@@ -228,6 +230,7 @@ $('prove-btn').addEventListener('click', async () => {
   let creep;
   try {
     const bundle = await prove({
+      stamp,
       circuit,
       doc: state.doc,
       key: state.key,
@@ -342,6 +345,7 @@ async function renderShareImage(bundle) {
 }
 
 function claimsCard(c, ok) {
+  const stamp = formatStamp(c.createdAt, c.timeZone);
   const { subject, verb, comparison } = amountClaim(c);
   return `
     <div class="proof-card ${ok ? 'ok' : 'ko'}">
@@ -352,6 +356,7 @@ function claimsCard(c, ok) {
       <dl>
         <dt>Avis signé le</dt><dd>${frDate(c.signatureDate)}</dd>
         <dt>Certificat</dt><dd>DGFiP ${escapeHtml(c.ca)}/${escapeHtml(c.cert)}</dd>
+        ${stamp ? `<dt>Preuve créée le</dt><dd>${escapeHtml(stamp)} <span class="unverified" title="Heure de l’ordinateur qui a produit la preuve. Elle est scellée dans la preuve et ne peut plus être modifiée, mais l’auteur a pu régler son horloge à sa guise.">horloge de l’auteur</span></dd>` : ''}
         ${c.domain ? `<dt>Domaine</dt><dd>${escapeHtml(c.domain)}</dd><dt>Identifiant anonyme</dt><dd><code class="id">${escapeHtml(c.identifier)}</code></dd>` : ''}
       </dl>
     </div>`;

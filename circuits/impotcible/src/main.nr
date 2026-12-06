@@ -4,8 +4,10 @@
 // Private inputs: the raw signed 2D-Doc message and its ECDSA signature.
 // Public inputs:  the signer's public key (checked by the verifier against the
 //                 ANTS trust list), a hash of the user's statement, which
-//                 amount field is checked, the threshold, and an optional
-//                 domain for the pseudonymous identifier.
+//                 amount field is checked, the threshold, an optional
+//                 domain for the pseudonymous identifier, and the creation
+//                 time chosen by the prover (its clock: not a trusted time,
+//                 but bound to the proof so holders cannot change it).
 // Public outputs: year of the income, signature date, pseudonymous ID.
 
 use poseidon::poseidon2::Poseidon2;
@@ -162,6 +164,8 @@ fn main(
     amount_tag: pub u8,
     threshold: pub u64,
     domain_hash: pub Field,
+    created_at: pub u64, // Unix seconds, from the prover's clock
+    created_zone: pub Field, // hash of the prover's "UTC offset + time zone name"
 ) -> pub (u32, u32, Field) {
     assert(msg_len <= MAX_LEN, "message too long");
     assert(msg_len > HEADER_LEN, "message too short");
@@ -191,9 +195,11 @@ fn main(
     let data = parse_fields(msg, msg_len, tag);
     assert(data.amount >= threshold, "amount below threshold");
 
-    // 4. The statement is bound through the public inputs; this keeps the
-    //    compiler from flagging it as unused.
+    // 4. The statement and the creation time are bound through the public
+    //    inputs; these keep the compiler from flagging them as unused.
     assert(statement_hash == statement_hash);
+    assert(created_at == created_at);
+    assert(created_zone == created_zone);
 
     // 5. Pseudonymous identifier: one per taxpayer and domain, or 0.
     let nullifier = if domain_hash == 0 {

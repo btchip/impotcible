@@ -1,8 +1,10 @@
 // Encoding of the circuit inputs. Must match circuits/impotcible/src/main.nr
 // and tools/prover_inputs.py.
 
+import { parseStamp } from './timestamp.js';
+
 export const MAX_LEN = 400;
-export const NUM_PUBLIC_INPUTS = 32 + 32 + 1 + 1 + 1 + 1; // before the 3 return values
+export const NUM_PUBLIC_INPUTS = 32 + 32 + 1 + 1 + 1 + 1 + 1 + 1; // before the 3 return values
 const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
 
 const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -32,7 +34,17 @@ export function lowS(sig) {
 const hexToArray = (hex) => Array.from(hex.match(/../g), (b) => parseInt(b, 16));
 
 /** Public inputs, as the circuit expects them, from the proof's claims. */
-export async function publicInputs({ key, statement, field, threshold, domain }) {
+/**
+ * created_zone binds how the creation time is displayed: "<UTC offset> <zone>",
+ * e.g. "+01:00 Europe/Paris".
+ */
+export async function zoneField(createdAt, timeZone) {
+  return textToField(`${createdAt.slice(-6)} ${timeZone || ''}`);
+}
+
+export async function publicInputs({ key, statement, field, threshold, domain, createdAt, timeZone }) {
+  const stamp = parseStamp(createdAt);
+  if (!stamp) throw new Error('date de création absente ou invalide');
   return {
     pubkey_x: hexToArray(key.x),
     pubkey_y: hexToArray(key.y),
@@ -40,6 +52,8 @@ export async function publicInputs({ key, statement, field, threshold, domain })
     amount_tag: field.charCodeAt(1),
     threshold: BigInt(threshold).toString(),
     domain_hash: '0x' + (await textToField(domain)).toString(16),
+    created_at: String(stamp.unixSeconds),
+    created_zone: '0x' + (await zoneField(createdAt, timeZone)).toString(16),
   };
 }
 
@@ -66,5 +80,7 @@ export function flattenPublicInputs(pi) {
     f(pi.amount_tag),
     f(pi.threshold),
     f(pi.domain_hash),
+    f(pi.created_at),
+    f(pi.created_zone),
   ];
 }

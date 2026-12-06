@@ -4,7 +4,7 @@
 
 import QRCode from 'qrcode';
 import { encodeCompact, toChunks } from './lib/compact.js';
-import { amountClaimShort, frDate } from './wording.js';
+import { amountClaimShort, frDate, formatStamp } from './wording.js';
 
 const W = 1200; // logical width; drawn at 2x
 const SCALE = 2;
@@ -122,7 +122,8 @@ export async function renderCard(bundle, siteLabel) {
   const claimH = 36 + claimLines.length * 40;
   const tile = (W - 2 * PAD - (COLS - 1) * GAP) / COLS;
   const rows = Math.ceil(chunks.length / COLS);
-  const gridTop = headerH + 48 + statementH + 32 + claimH + 84;
+  const stamp = formatStamp(c.createdAt, c.timeZone);
+  const gridTop = headerH + 48 + statementH + 32 + claimH + 84 + (stamp ? 46 : 0);
   const H = Math.ceil(gridTop + rows * tile + (rows - 1) * GAP + 96);
 
   const canvas = new OffscreenCanvas(W * SCALE, H * SCALE);
@@ -175,6 +176,7 @@ export async function renderCard(bundle, siteLabel) {
   ctx.font = `400 18px ${FONT}`;
   ctx.fillStyle = C.muted;
   ctx.fillText(`Les ${chunks.length} QR codes contiennent toute la preuve.`, PAD, y + 28);
+  if (stamp) ctx.fillText(`Preuve créée le ${stamp}, selon l’horloge de son auteur.`, PAD, y + 54);
   chunks.forEach((chunk, i) => {
     const x = PAD + (i % COLS) * (tile + GAP);
     const ty = gridTop + Math.floor(i / COLS) * (tile + GAP);

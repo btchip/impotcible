@@ -8,8 +8,11 @@
 import { publicInputs, flattenPublicInputs } from './inputs.js';
 import { findKey, hexDaysToDate } from './twoddoc.js';
 import { FORMAT, FORMAT_VERSION, toBase64, fromBase64 } from './proof.js';
+import { parseStamp, stampFromParts } from './timestamp.js';
 
-const COMPACT_VERSION = 1;
+// v1, v2: older circuit, no longer verifiable. v3: creation time is a public
+// input (always present).
+const COMPACT_VERSION = 3;
 // QR chunk header: "IP" magic, chunk format version, 4-byte set id, index, count.
 const MAGIC = [0x49, 0x50];
 const CHUNK_VERSION = 1;
@@ -27,6 +30,7 @@ class Writer {
   constructor() { this.parts = []; }
   u8(v) { this.parts.push(Uint8Array.of(v)); }
   u16(v) { this.parts.push(Uint8Array.of(v >> 8, v & 0xff)); }
+  i16(v) { this.u16(v & 0xffff); }
   u64(v) {
     const b = new Uint8Array(8);
     new DataView(b.buffer).setBigUint64(0, BigInt(v));
@@ -38,6 +42,12 @@ class Writer {
     this.parts.push(enc.encode(s));
   }
   str16(s) { const b = enc.encode(s); this.u16(b.length); this.bytes(b); }
+  str8(s) {
+    const b = enc.encode(s);
+    if (b.length > 255) throw new Error('texte trop long');
+    this.u8(b.length);
+    this.bytes(b);
+  }
   out() {
     const out = new Uint8Array(this.parts.reduce((n, p) => n + p.length, 0));
     let o = 0;
@@ -51,10 +61,12 @@ class Reader {
   need(n) { if (this.o + n > this.b.length) throw new Error('données tronquées'); }
   u8() { this.need(1); return this.b[this.o++]; }
   u16() { this.need(2); const v = this.v.getUint16(this.o); this.o += 2; return v; }
+  i16() { this.need(2); const v = this.v.getInt16(this.o); this.o += 2; return v; }
   u64() { this.need(8); const v = this.v.getBigUint64(this.o); this.o += 8; return v; }
   bytes(n) { this.need(n); const s = this.b.subarray(this.o, this.o + n); this.o += n; return s; }
   ascii(n) { return String.fromCharCode(...this.bytes(n)); }
   str16() { return dec.decode(this.bytes(this.u16())); }
+  str8() { return dec.decode(this.bytes(this.u8())); }
 }
 
 /** Bundle (JSON form) -> compact bytes. */
@@ -71,6 +83,11 @@ export function encodeCompact(bundle) {
   w.str16(c.statement);
   w.str16(c.domain || '');
   if (c.domain) w.bytes(Uint8Array.from(c.identifier.slice(2).padStart(64, '0').match(/../g), (h) => parseInt(h, 16)));
+  const stamp = parseStamp(c.createdAt);
+  if (!stamp) throw new Error('date de création invalide');
+  w.u64(stamp.unixSeconds);
+  w.i16(stamp.offsetMinutes);
+  w.str8(c.timeZone || '');
   const proof = fromBase64(bundle.proof);
   w.u16(proof.length);
   w.bytes(proof);
@@ -80,7 +97,11 @@ export function encodeCompact(bundle) {
 /** Compact bytes -> bundle (JSON form), public inputs recomputed from the claims. */
 export async function decodeCompact(bytes) {
   const r = new Reader(bytes);
-  if (r.u8() !== COMPACT_VERSION) throw new Error('version de preuve compacte inconnue');
+  const version = r.u8();
+  if (version === 1 || version === 2) {
+    throw new Error('cette image provient d’une ancienne version d’impotcible ; la preuve doit être régénérée');
+  }
+  if (version !== COMPACT_VERSION) throw new Error('version de preuve compacte inconnue');
   const field = r.ascii(2);
   const threshold = r.u64().toString();
   const year = r.u16();
@@ -90,11 +111,15 @@ export async function decodeCompact(bytes) {
   const statement = r.str16();
   const domain = r.str16();
   const identifier = domain ? '0x' + Array.from(r.bytes(32), (b) => b.toString(16).padStart(2, '0')).join('') : null;
+  const unixSeconds = Number(r.u64());
+  const offsetMinutes = r.i16();
+  const createdAt = stampFromParts(unixSeconds, offsetMinutes);
+  const timeZone = r.str8();
   const proof = r.bytes(r.u16());
   const claims = {
     statement, field, threshold, domain, year,
     signatureDate: hexDaysToDate(sigDays.toString(16).padStart(4, '0')),
-    ca, cert, identifier,
+    ca, cert, identifier, createdAt, timeZone,
   };
   // An unknown key cannot be turned into public inputs; verifyBundle reports it.
   const key = findKey(ca, cert);

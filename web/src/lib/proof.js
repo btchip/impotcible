@@ -7,7 +7,9 @@ import { circuitInputs, publicInputs, flattenPublicInputs, NUM_PUBLIC_INPUTS } f
 import { findKey, hexDaysToDate } from './twoddoc.js';
 
 export const FORMAT = 'impotcible-preuve';
-export const FORMAT_VERSION = 1;
+// v2: the creation time is a public input of the circuit (v1 proofs used
+// another circuit and no longer verify).
+export const FORMAT_VERSION = 2;
 
 let apiPromise = null;
 let apiFactory = (options) => Barretenberg.new(options);
@@ -32,10 +34,14 @@ const fieldHex = (n) => '0x' + BigInt(n).toString(16).padStart(64, '0');
 /**
  * Prove a claim about a verified 2D-Doc.
  * claims: { statement, field: '41' | '4V' | ..., threshold, domain }
+ * stamp: { createdAt, timeZone } from localStamp(), taken when the proof is
+ * requested. It comes from the prover's clock, so the prover can pick any
+ * time, but it is a public input: nobody can change it afterwards.
  * onStep(label) is called before each slow step.
  */
-export async function prove({ circuit, doc, key, claims, onStep = () => {}, bbOptions }) {
-  const inputs = await circuitInputs(doc, key, claims);
+export async function prove({ circuit, doc, key, claims, stamp, onStep = () => {}, bbOptions }) {
+  if (!stamp) throw new Error('date de création manquante');
+  const inputs = await circuitInputs(doc, key, { ...claims, ...stamp });
   onStep('witness');
   const noir = new Noir(circuit);
   const { witness, returnValue } = await noir.execute(inputs);
@@ -58,6 +64,8 @@ export async function prove({ circuit, doc, key, claims, onStep = () => {}, bbOp
       ca: key.ca,
       cert: key.cert,
       identifier: claims.domain ? fieldHex(identifier) : null,
+      createdAt: stamp.createdAt,
+      timeZone: stamp.timeZone,
     },
     publicInputs: pis.map(fieldHex),
     proof: toBase64(proof),
@@ -71,6 +79,9 @@ export async function prove({ circuit, doc, key, claims, onStep = () => {}, bbOp
  */
 export async function verifyBundle(bundle, { vk, bbOptions } = {}) {
   const errors = [];
+  if (bundle?.format === FORMAT && bundle.version < FORMAT_VERSION) {
+    return { ok: false, errors: ['Cette preuve a été produite par une ancienne version d’impotcible et ne peut plus être vérifiée : il faut la régénérer.'] };
+  }
   if (bundle?.format !== FORMAT || bundle.version !== FORMAT_VERSION) {
     return { ok: false, errors: ["Ce fichier n'est pas une preuve impotcible (format ou version inconnus)."] };
   }
@@ -84,10 +95,10 @@ export async function verifyBundle(bundle, { vk, bbOptions } = {}) {
     try {
       expected = flattenPublicInputs(await publicInputs({ key, ...c }));
     } catch {
-      return { ok: false, errors: ['Revendications illisibles (champ, seuil…).'], claims: c };
+      return { ok: false, errors: ['Revendications illisibles (champ, seuil, date de création…).'], claims: c };
     }
     if (expected.some((v, i) => v !== pis[i])) {
-      errors.push('Les revendications affichées (phrase, champ, seuil, domaine ou clé) ne correspondent pas à la preuve.');
+      errors.push('Les revendications affichées (phrase, champ, seuil, domaine, date de création ou clé) ne correspondent pas à la preuve.');
     }
     const [year, sigDays, identifier] = pis.slice(NUM_PUBLIC_INPUTS);
     if (Number(year) !== c.year) errors.push("L'année annoncée ne correspond pas à la preuve.");

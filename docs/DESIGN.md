@@ -80,7 +80,8 @@ every field at its maximum length, including a 155-character address), its
 length, and the signature (normalised to low-s).
 
 Public inputs: DGFiP public key (x, y), `statement_hash`, `amount_tag`,
-`threshold`, `domain_hash`. Public outputs: `year` (field 45),
+`threshold`, `domain_hash`, `created_at` (Unix seconds) and `created_zone`
+(hash of the creator's "UTC offset + IANA zone", e.g. `+01:00 Europe/Paris`). Public outputs: `year` (field 45),
 `signature_date` (days since 2000-01-01, from the header), `nullifier`.
 
 Constraints:
@@ -145,6 +146,15 @@ reads those codes back when the image is imported in the "Vérifier" tab.
   3 per row the image is less tall but fails below about 1000 px. The
   drawback is the tall format (about 1:1.9), which feeds limited to 4:5,
   such as Instagram, will crop.
+* Each proof carries its **creation timestamp**, taken when "Générer la
+  preuve" is clicked: the creator's local wall time with UTC offset and IANA
+  zone, e.g. `"createdAt": "2026-12-06T13:39:46+01:00", "timeZone":
+  "Europe/Paris"` in the claims (Unix seconds, offset and zone name in the QR
+  form, compact format v3). It is a **public input**: the creator can choose
+  any time by setting their clock, but once the proof exists nobody can
+  change the time, the offset or the zone. Every display (result card,
+  verification, image) shows that wall time and zone, whatever the viewer's
+  own time zone.
 * The text drawn on the image is for people only. The verifier shows the
   claims decoded from the QR codes, so editing the text in an image editor
   changes nothing.

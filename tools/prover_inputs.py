@@ -9,6 +9,7 @@ Mirrors web/src/inputs.js: both must encode inputs identically.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import hashlib
 import sys
 from pathlib import Path
@@ -34,7 +35,8 @@ def low_s(sig: bytes) -> bytes:
     return r + s.to_bytes(32, "big")
 
 
-def build(doc: twoddoc.TwoDDoc, cert, statement: str, threshold: int, tag: str, domain: str) -> str:
+def build(doc: twoddoc.TwoDDoc, cert, statement: str, threshold: int, tag: str, domain: str,
+          created: dt.datetime, time_zone: str) -> str:
     msg = doc.signed_data
     if len(msg) > MAX_LEN:
         raise SystemExit(f"message too long for the circuit ({len(msg)} > {MAX_LEN})")
@@ -50,6 +52,8 @@ def build(doc: twoddoc.TwoDDoc, cert, statement: str, threshold: int, tag: str, 
         f"amount_tag = {ord(tag[1])}",
         f"threshold = {threshold}",
         f'domain_hash = "{text_to_field(domain)}"',
+        f"created_at = {int(created.timestamp())}",
+        f'created_zone = "{text_to_field(created.isoformat(timespec="seconds")[-6:] + " " + time_zone)}"',
         "",
     ])
 
@@ -70,7 +74,12 @@ def main() -> int:
     v = twoddoc.verify(doc)
     if not v.ok:
         raise SystemExit("2D-Doc does not verify: " + "; ".join(v.reasons))
-    Path(a.output).write_text(build(doc, v.cert, a.statement, a.threshold, a.tag, a.domain))
+    created = dt.datetime.now().astimezone().replace(microsecond=0)
+    # Same "<offset> <zone>" string as web/src/lib/inputs.js zoneField(); the
+    # IANA zone name comes from $TZ when set.
+    import os
+    time_zone = os.environ.get("TZ", "")
+    Path(a.output).write_text(build(doc, v.cert, a.statement, a.threshold, a.tag, a.domain, created, time_zone))
     print(f"wrote {a.output}")
     return 0
 

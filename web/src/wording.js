@@ -1,3 +1,5 @@
+import { parseStamp } from './lib/timestamp.js';
+
 // French wording shared by the result card and the shareable image.
 
 export const euro = (n) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n) + ' €';
@@ -24,4 +26,21 @@ export function amountClaimShort(c) {
   const { subject } = amountClaim(c);
   const s = subject.replace(/^(le |la |les |l’)/, '');
   return `${s[0].toUpperCase()}${s.slice(1)} ≥ ${euro(Number(c.threshold))}`;
+}
+
+/**
+ * Proof creation time, as it read on the computer that generated the proof,
+ * e.g. "6 décembre 2026 à 15:42:10 (UTC+01:00, Europe/Paris)". null if absent
+ * or malformed.
+ */
+export function formatStamp(createdAt, timeZone) {
+  const p = parseStamp(createdAt);
+  if (!p) return null;
+  const text = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'UTC', // p.wall already holds the generator's wall time
+    day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).format(p.wall);
+  const offset = 'UTC' + createdAt.slice(-6);
+  const zone = typeof timeZone === 'string' && timeZone !== 'UTC' && /^[A-Za-z0-9_+\-/]{1,64}$/.test(timeZone) ? `, ${timeZone}` : '';
+  return `${text} (${offset}${zone})`;
 }

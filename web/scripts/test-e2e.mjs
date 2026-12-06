@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import { parse, verify } from '../src/lib/twoddoc.js';
 import { prove, verifyBundle, getApi } from '../src/lib/proof.js';
 import { textToField } from '../src/lib/inputs.js';
+import { localStamp, parseStamp, stampFromParts } from '../src/lib/timestamp.js';
+import { formatStamp } from '../src/wording.js';
 import { encodeCompact, decodeCompact, toChunks, fromChunks, QR_CAPACITY } from '../src/lib/compact.js';
 
 const circuit = JSON.parse(readFileSync(new URL('../src/circuit/impotcible.json', import.meta.url)));
@@ -27,10 +29,12 @@ for (const img of process.argv.slice(2)) {
   console.log(`  type ${doc.header.docType}, ${doc.signed.length} signed bytes, proving on field ${field}`);
 
   const t0 = performance.now();
-  const bundle = await prove({ circuit, doc, key: v.key, claims: { statement: 'Je contribue', field, threshold: rfr, domain: 'exemple.fr' } });
+  const stamp = localStamp();
+  const bundle = await prove({ circuit, doc, key: v.key, stamp, claims: { statement: 'Je contribue', field, threshold: rfr, domain: 'exemple.fr' } });
   console.log(`  proof generated in ${((performance.now() - t0) / 1000).toFixed(1)} s, ${bundle.proof.length} base64 chars`);
   check(bundle.claims.year === Number(doc.get('45')), `year output = ${bundle.claims.year}`);
   check(bundle.claims.signatureDate === doc.header.signatureDate, `signature date output = ${bundle.claims.signatureDate}`);
+  check(bundle.claims.createdAt === stamp.createdAt && bundle.claims.timeZone === stamp.timeZone, `timestamp ${formatStamp(bundle.claims.createdAt, bundle.claims.timeZone)}`);
   const res = await verifyBundle(bundle, { vk });
   check(res.ok, `bundle verifies (${res.errors.join('; ')})`);
 
@@ -59,6 +63,16 @@ for (const img of process.argv.slice(2)) {
     b.claims.statement = 'Autre phrase';
     b.publicInputs[64] = xHash;
   });
+  await tamper('earlier creation time', (b) => (b.claims.createdAt = '2001-01-01T00:00:00+00:00'));
+  await tamper('other time zone (same instant, other wall time)', (b) => {
+    b.claims.createdAt = stampFromParts(parseStamp(b.claims.createdAt).unixSeconds, 540);
+    b.claims.timeZone = 'Asia/Tokyo';
+  });
+  await tamper('creation time with consistent public input', (b) => {
+    b.claims.createdAt = stampFromParts(parseStamp(b.claims.createdAt).unixSeconds - 86400, parseStamp(b.claims.createdAt).offsetMinutes);
+    b.publicInputs[68] = '0x' + (BigInt(b.publicInputs[68]) - 86400n).toString(16).padStart(64, '0');
+  });
+  await tamper('old format version', (b) => (b.version = 1));
   await tamper('proof bytes', (b) => {
     const p = Buffer.from(b.proof, 'base64'); p[100] ^= 1; b.proof = p.toString('base64');
   });
