@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>impotcible — prouver sa contribution sans rien dévoiler</title>
+    <meta name="description" content="Associez une phrase à une preuve à divulgation nulle de connaissance tirée du 2D-Doc de votre avis d'impôt. Tout est calculé dans votre navigateur." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f3a5f'/%3E%3Cpath d='M9 17l5 5 9-11' stroke='%23fff' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="site">
+      <div class="wrap">
+        <a class="brand" href="#">impot<span>cible</span></a>
+        <nav>
+          <a href="#creer" data-tab="creer">Créer une preuve</a>
+          <a href="#verifier" data-tab="verifier">Vérifier une preuve</a>
+          <a href="#comment" data-tab="comment">Comment ça marche</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <!-- ============================ CRÉER ============================ -->
+      <section id="tab-creer" class="tab">
+        <div class="intro">
+          <h1>Prouvez votre contribution, gardez vos chiffres.</h1>
+          <p>
+            Associez une phrase à une preuve cryptographique tirée du code 2D-Doc de votre avis d'impôt :
+            « mon impôt sur le revenu dépasse tel montant ». Le calcul se fait entièrement dans ce
+            navigateur. Ni votre avis, ni vos montants, ni votre identité ne quittent votre ordinateur.
+          </p>
+        </div>
+
+        <ol class="steps">
+          <li class="step" id="step-phrase">
+            <h2><span class="num">1</span> Votre phrase</h2>
+            <p class="hint">Elle sera liée à la preuve. Toute modification invalide la preuve.</p>
+            <textarea id="statement" rows="3" maxlength="1000" placeholder="Par exemple : « Je soutiens la candidature de Camille au conseil d'administration. »"></textarea>
+          </li>
+
+          <li class="step" id="step-montant">
+            <h2><span class="num">2</span> Ce que vous voulez prouver</h2>
+            <div class="row">
+              <label class="field">
+                <span>Montant</span>
+                <select id="field"></select>
+              </label>
+              <label class="field">
+                <span>est supérieur ou égal à</span>
+                <span class="money"><input id="threshold" type="text" inputmode="numeric" autocomplete="off" placeholder="30 000" /><b>€</b></span>
+              </label>
+            </div>
+            <p class="hint" id="field-note"></p>
+          </li>
+
+          <li class="step" id="step-code">
+            <h2><span class="num">3</span> Le code 2D-Doc de votre avis d'impôt</h2>
+            <p class="hint">
+              C'est le carré de points en haut de la première page de l'avis, accompagné du logo « 2D-Doc ».
+              Importez le PDF téléchargé depuis votre espace particulier, une photo nette, ou scannez-le.
+            </p>
+            <div class="sources">
+              <label class="btn secondary">
+                <input id="file" type="file" accept="application/pdf,image/*" hidden />
+                Importer un PDF ou une image
+              </label>
+              <button class="btn secondary" id="camera-btn" type="button">Scanner avec la caméra</button>
+            </div>
+            <div id="camera" class="camera" hidden>
+              <video id="video" playsinline muted></video>
+              <div class="viewfinder"></div>
+              <button class="btn ghost" id="camera-stop" type="button">Arrêter</button>
+            </div>
+            <div id="scan-status" class="status" hidden></div>
+            <div id="doc-card" class="doc-card" hidden></div>
+          </li>
+
+          <li class="step" id="step-domaine">
+            <details id="domain-box">
+              <summary><h2><span class="num">4</span> Identifiant anonyme <em>(facultatif)</em></h2></summary>
+              <p class="hint">
+                Indiquez un domaine (par exemple <code>association-exemple.fr</code>) pour obtenir un identifiant
+                propre à ce domaine : toujours le même pour vous, différent d'un domaine à l'autre, sans révéler qui vous êtes.
+                Il permet à un groupe de vérifier que chaque contribuable ne participe qu'une fois.
+              </p>
+              <input id="domain" type="text" autocomplete="off" spellcheck="false" placeholder="association-exemple.fr" />
+              <p class="hint warn">
+                Quelqu'un qui connaît déjà votre numéro fiscal peut recalculer cet identifiant pour un domaine donné.
+              </p>
+            </details>
+          </li>
+
+          <li class="step" id="step-preuve">
+            <h2><span class="num">5</span> Générer la preuve</h2>
+            <button class="btn primary" id="prove-btn" type="button" disabled>Générer la preuve</button>
+            <p class="hint" id="prove-hint">Complétez les étapes précédentes.</p>
+            <div id="progress" class="progress" hidden>
+              <div class="bar"><div></div></div>
+              <p id="progress-label"></p>
+            </div>
+            <div id="result" hidden></div>
+          </li>
+        </ol>
+      </section>
+
+      <!-- ============================ VÉRIFIER ============================ -->
+      <section id="tab-verifier" class="tab" hidden>
+        <div class="intro">
+          <h1>Vérifier une preuve</h1>
+          <p>Ouvrez le lien reçu, importez le fichier <code>.json</code> ou collez son contenu. La vérification se fait dans ce navigateur.</p>
+        </div>
+        <div class="step">
+          <div class="sources">
+            <label class="btn secondary">
+              <input id="verify-file" type="file" accept="application/json,.json" hidden />
+              Importer un fichier de preuve
+            </label>
+          </div>
+          <textarea id="verify-text" rows="5" spellcheck="false" placeholder='Ou collez ici le contenu de la preuve : {"format":"impotcible-preuve", …}'></textarea>
+          <button class="btn primary" id="verify-btn" type="button">Vérifier</button>
+          <div id="verify-result"></div>
+        </div>
+      </section>
+
+      <!-- ============================ COMMENT ============================ -->
+      <section id="tab-comment" class="tab prose" hidden>
+        <h1>Comment ça marche</h1>
+        <p>
+          L'avis d'impôt sur le revenu porte un <strong>2D-Doc</strong> : un code DataMatrix qui contient
+          les données principales de l'avis (année, revenu fiscal de référence, numéro fiscal…) et une
+          <strong>signature électronique</strong> de la Direction générale des finances publiques (ECDSA P-256).
+          Les clés publiques de la DGFiP sont publiées par l'ANTS / France Titres dans une liste de confiance.
+        </p>
+        <h2>Ce que fait la preuve</h2>
+        <p>
+          impotcible construit une <strong>preuve à divulgation nulle de connaissance</strong> (zk-SNARK UltraHonk, circuit écrit en
+          <a href="https://noir-lang.org" rel="noopener">Noir</a>) qui établit, sans les montrer, que :
+        </p>
+        <ul>
+          <li>le contenu du 2D-Doc est signé par une clé DGFiP de la liste de confiance ANTS ;</li>
+          <li>c'est un avis d'impôt sur le revenu (2D-Doc version 04, type 04 jusqu'en 2024, type 28 depuis 2025) ;</li>
+          <li>le montant choisi (impôt net, revenu fiscal de référence…), lu au bon endroit du document, est supérieur ou égal au seuil annoncé ;</li>
+          <li>l'avis porte sur les revenus de l'année annoncée.</li>
+        </ul>
+        <p>
+          La phrase, le seuil, le champ et le domaine font partie des <em>entrées publiques</em> de la preuve :
+          les changer, même d'une virgule, la rend invalide.
+        </p>
+        <h2>Ce qui reste privé</h2>
+        <p>
+          Le code 2D-Doc, le montant exact, le nom, le numéro fiscal et la référence de l'avis ne quittent jamais votre
+          navigateur. La page ne contacte aucun serveur pendant le calcul : le circuit, la clé de vérification et les
+          paramètres publics sont servis avec la page.
+        </p>
+        <p>La preuve révèle : la phrase, le seuil, le champ, l'année des revenus, la date de signature de l'avis et le certificat DGFiP utilisé (partagés par des millions d'avis).</p>
+        <h2>Limites</h2>
+        <ul>
+          <li>La preuve atteste qu'<em>un</em> avis d'impôt remplit la condition, pas que la personne qui la présente est le contribuable : quiconque détient votre avis peut produire une preuve.</li>
+          <li>Pour un foyer, l'avis est commun aux déclarants ; l'identifiant anonyme est calculé à partir du numéro fiscal du déclarant 1.</li>
+          <li>Seuls les montants présents dans le 2D-Doc sont prouvables. Les avis 2022 à 2024 ne contiennent que le revenu fiscal de référence ; l'impôt net, la retenue à la source et les prélèvements sociaux figurent dans les avis depuis 2025.</li>
+          <li>Une liste de confiance est figée dans la page lors de sa publication : une révocation ultérieure n'est pas prise en compte.</li>
+        </ul>
+        <p class="hint" id="vk-info"></p>
+      </section>
+    </main>
+
+    <footer class="site">
+      <div class="wrap">
+        <p>impotcible n'est pas un service de l'administration fiscale. Aucune donnée n'est transmise : tout est calculé localement.</p>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
