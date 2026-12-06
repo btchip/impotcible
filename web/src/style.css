@@ -17,6 +17,8 @@
   line-height: 1.5;
 }
 * { box-sizing: border-box; }
+/* The hidden attribute must win over component display rules (e.g. .btn { display: inline-flex }). */
+[hidden] { display: none !important; }
 body { margin: 0; }
 .wrap { max-width: 760px; margin: 0 auto; padding: 0 20px; }
 a { color: var(--accent-2); }
