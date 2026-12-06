@@ -124,7 +124,7 @@ export async function renderCard(bundle, siteLabel) {
   const rows = Math.ceil(chunks.length / COLS);
   const stamp = formatStamp(c.createdAt, c.timeZone);
   const gridTop = headerH + 48 + statementH + 32 + claimH + 84 + (stamp ? 46 : 0);
-  const H = Math.ceil(gridTop + rows * tile + (rows - 1) * GAP + 96);
+  const H = Math.ceil(gridTop + rows * tile + (rows - 1) * GAP + 116);
 
   const canvas = new OffscreenCanvas(W * SCALE, H * SCALE);
   const ctx = canvas.getContext('2d');
@@ -187,7 +187,10 @@ export async function renderCard(bundle, siteLabel) {
   ctx.font = `400 18px ${FONT}`;
   ctx.fillStyle = C.muted;
   ctx.textBaseline = 'middle';
-  ctx.fillText('Le contenu de l’avis d’impôt reste privé. La vérification se fait dans le navigateur, sans serveur.', PAD, H - 48);
+  ctx.fillText('Le contenu de l’avis d’impôt reste privé. La vérification se fait dans le navigateur, sans serveur.', PAD, H - 62);
+  ctx.fillStyle = '#a3271f';
+  ctx.font = `600 18px ${FONT}`;
+  ctx.fillText('Avertissement : preuve fondée sur la courbe BN254, considérée comme non sûre (déc. 2026) ; non fiable.', PAD, H - 34);
 
   return { canvas, chunks };
 }

@@ -277,6 +277,7 @@ async function renderResult(bundle) {
   el.hidden = false;
   el.className = 'result';
   el.innerHTML = `
+    <p class="status warn">Cette preuve repose sur la courbe BN254, considérée comme non sûre depuis le 6 décembre 2026 : ceux qui la vérifient ne devraient pas s'y fier. Une nouvelle version sera nécessaire.</p>
     ${claimsCard(bundle.claims, true)}
     <div class="share-image">
       <h3>Image à partager</h3>
@@ -375,7 +376,7 @@ async function runVerification(bundle) {
     res = { ok: false, errors: ['Vérification impossible : ' + (e.message || e)] };
   }
   out.innerHTML = res.ok
-    ? `<p class="status good"><b>✓ Preuve valide.</b></p>${claimsCard(res.claims, true)}
+    ? `<p class="status warn"><b>Preuve mathématiquement valide, mais non fiable.</b> Elle repose sur la courbe BN254, considérée comme non sûre : elle a pu être falsifiée.</p>${claimsCard(res.claims, true)}
        <p class="hint">Une preuve valide atteste qu'un avis d'impôt remplit la condition. Elle n'établit pas que la personne qui vous la présente est le contribuable.</p>`
     : `<p class="status bad"><b>✗ Preuve invalide.</b></p><ul class="errors">${res.errors.map((e) => `<li>${escapeHtml(e)}</li>`).join('')}</ul>`;
 }
