@@ -108,13 +108,13 @@
       <section id="tab-verifier" class="tab" hidden>
         <div class="intro">
           <h1>Vérifier une preuve</h1>
-          <p>Ouvrez le lien reçu, importez le fichier <code>.json</code> ou collez son contenu. La vérification se fait dans ce navigateur.</p>
+          <p>Importez l'image de la preuve (celle avec les QR codes) ou le fichier <code>.json</code>, ouvrez le lien reçu, ou collez le contenu de la preuve. La vérification se fait dans ce navigateur.</p>
         </div>
         <div class="step">
           <div class="sources">
             <label class="btn secondary">
-              <input id="verify-file" type="file" accept="application/json,.json" hidden />
-              Importer un fichier de preuve
+              <input id="verify-file" type="file" accept="image/*,application/json,.json" hidden />
+              Importer une image ou un fichier de preuve
             </label>
           </div>
           <textarea id="verify-text" rows="5" spellcheck="false" placeholder='Ou collez ici le contenu de la preuve : {"format":"impotcible-preuve", …}'></textarea>

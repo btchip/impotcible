@@ -18,6 +18,7 @@
     "@aztec/bb.js": "5.3.0",
     "@noir-lang/noir_js": "1.0.0",
     "pdfjs-dist": "6.5.438",
+    "qrcode": "1.5.4",
     "zxing-wasm": "3.1.8"
   },
   "devDependencies": {

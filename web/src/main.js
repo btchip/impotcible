@@ -1,7 +1,10 @@
 import { Barretenberg } from '@aztec/bb.js';
 import { parse, verify, AMOUNT_FIELDS, AMOUNT_FIELD_ORDER, FISCAL_FIELDS, TwoDDocError } from './lib/twoddoc.js';
 import { prove, verifyBundle, setApiFactory, getApi, fromBase64 } from './lib/proof.js';
-import { decodeFile, startCamera } from './scan.js';
+import { decodeFile, startCamera, decodeProofImage } from './scan.js';
+import { renderCard } from './card.js';
+import { decodeCompact, fromChunks } from './lib/compact.js';
+import { euro, frDate, amountClaim } from './wording.js';
 import circuit from './circuit/impotcible.json';
 import vkInfo from './circuit/vk.json';
 
@@ -22,14 +25,12 @@ setApiFactory(async () => {
 
 // ------------------------------------------------------------------ helpers
 
-const euro = (n) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n) + '\u00a0€';
 const parseAmount = (s) => {
   const digits = String(s).replace(/[\s  .€]/g, '');
   return /^\d{1,12}$/.test(digits) ? Number(digits) : null;
 };
 const escapeHtml = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const frDate = (iso) => (iso ? new Date(iso + 'T00:00:00Z').toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) : '—');
 const mask = (v) => (v.length <= 2 ? '•'.repeat(v.length) : v[0] + '•'.repeat(v.length - 2) + v.at(-1));
 
 function show(el, html, kind) {
@@ -274,8 +275,19 @@ async function renderResult(bundle) {
   el.className = 'result';
   el.innerHTML = `
     ${claimsCard(bundle.claims, true)}
+    <div class="share-image">
+      <h3>Image à partager</h3>
+      <p class="hint">L'image contient la phrase et toute la preuve sous forme de QR codes. Publiez-la telle quelle :
+        on la vérifie en l'important dans l'onglet « Vérifier une preuve ».</p>
+      <div class="card-preview"><span class="spinner"></span> Création de l'image…</div>
+      <div class="actions">
+        <button class="btn primary" id="dl-png" type="button" disabled>Télécharger l'image (.png)</button>
+        <button class="btn secondary" id="share-png" type="button" hidden>Partager…</button>
+      </div>
+    </div>
+    <h3>Autres formats</h3>
     <div class="actions">
-      <button class="btn primary" id="dl" type="button">Télécharger la preuve (.json)</button>
+      <button class="btn secondary" id="dl" type="button">Télécharger la preuve (.json)</button>
       <button class="btn secondary" id="copy-link" type="button">Copier le lien de vérification</button>
       <button class="btn ghost" id="copy-json" type="button">Copier le JSON</button>
     </div>
@@ -296,23 +308,47 @@ async function renderResult(bundle) {
     });
   copy('copy-link', link);
   copy('copy-json', bundleJson(bundle));
+  renderShareImage(bundle);
+}
+
+function siteLabel() {
+  return (location.host + location.pathname).replace(/\/(index\.html)?$/, '');
+}
+
+async function renderShareImage(bundle) {
+  const preview = document.querySelector('.card-preview');
+  try {
+    const { canvas } = await renderCard(bundle, siteLabel());
+    const blob = await canvas.convertToBlob({ type: 'image/png' });
+    const name = `preuve-impotcible-${bundle.claims.year}.png`;
+    const url = URL.createObjectURL(blob);
+    preview.innerHTML = `<img src="${url}" alt="Image de la preuve : ${escapeHtml(bundle.claims.statement)}" />`;
+    $('dl-png').disabled = false;
+    $('dl-png').addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+    });
+    const file = new File([blob], name, { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) {
+      $('share-png').hidden = false;
+      $('share-png').addEventListener('click', () => navigator.share({ files: [file], text: bundle.claims.statement }).catch(() => {}));
+    }
+  } catch (e) {
+    console.error(e);
+    preview.innerHTML = `<p class="status bad">Impossible de créer l'image : ${escapeHtml(e.message || e)}</p>`;
+  }
 }
 
 function claimsCard(c, ok) {
-  // [subject with article, agreed predicate]
-  const phrases = {
-    41: ['le revenu fiscal de référence', 'est', 'supérieur ou égal'],
-    '4V': ['l’impôt sur le revenu net', 'est', 'supérieur ou égal'],
-    '4X': ['la retenue à la source', 'est', 'supérieure ou égale'],
-    '4Z': ['les prélèvements sociaux nets', 'sont', 'supérieurs ou égaux'],
-  };
-  const [subject, verb, cmp] = phrases[c.field] || [`le champ ${c.field}`, 'est', 'supérieur ou égal'];
+  const { subject, verb, comparison } = amountClaim(c);
   return `
     <div class="proof-card ${ok ? 'ok' : 'ko'}">
       <blockquote>${escapeHtml(c.statement || '(phrase vide)')}</blockquote>
       <p class="claim">La personne qui a produit cette preuve dispose d'un avis d'impôt authentique de la DGFiP sur les
         <b>revenus ${escapeHtml(c.year)}</b> dont <b>${escapeHtml(subject)}</b> ${verb}
-        <b>${cmp} à ${euro(Number(c.threshold))}</b>.</p>
+        <b>${comparison}</b>.</p>
       <dl>
         <dt>Avis signé le</dt><dd>${frDate(c.signatureDate)}</dd>
         <dt>Certificat</dt><dd>DGFiP ${escapeHtml(c.ca)}/${escapeHtml(c.cert)}</dd>
@@ -351,13 +387,42 @@ $('verify-btn').addEventListener('click', () => {
   const b = parseBundleText($('verify-text').value);
   if (b) runVerification(b);
 });
-$('verify-file').addEventListener('change', async (e) => {
-  const f = e.target.files[0];
+async function verifyFile(f) {
   if (!f) return;
+  if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|heic)$/i.test(f.name)) return verifyImage(f);
   const text = await f.text();
   $('verify-text').value = text;
   const b = parseBundleText(text);
   if (b) runVerification(b);
+}
+
+async function verifyImage(f) {
+  const out = $('verify-result');
+  out.innerHTML = '<p class="status"><span class="spinner"></span> Lecture des QR codes de l’image…</p>';
+  try {
+    const res = await decodeProofImage(f, fromChunks);
+    if (!res.bytes) {
+      out.innerHTML = `<p class="status bad">${
+        res.count
+          ? `Seuls ${res.found} QR codes sur ${res.count} ont pu être lus. Utilisez l’image d’origine, ou une version moins réduite.`
+          : 'Aucun QR code de preuve impotcible trouvé dans cette image.'
+      }</p>`;
+      return;
+    }
+    const bundle = await decodeCompact(res.bytes);
+    $('verify-text').value = JSON.stringify(bundle);
+    runVerification(bundle);
+  } catch (e) {
+    console.error(e);
+    out.innerHTML = `<p class="status bad">Image illisible : ${escapeHtml(e.message || e)}</p>`;
+  }
+}
+
+$('verify-file').addEventListener('change', (e) => verifyFile(e.target.files[0]));
+$('tab-verifier').addEventListener('dragover', (e) => e.preventDefault());
+$('tab-verifier').addEventListener('drop', (e) => {
+  e.preventDefault();
+  verifyFile(e.dataTransfer.files[0]);
 });
 async function loadProofFromLink(b64) {
   try {

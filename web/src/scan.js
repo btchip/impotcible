@@ -191,3 +191,33 @@ export async function startCamera(video, onFound, onError) {
   })();
   return { stop };
 }
+
+/**
+ * Read all QR codes of a shared proof image and reassemble the proof.
+ * Social networks shrink and recompress images, so codes missed at one
+ * scale are looked for at others until the set is complete.
+ * Returns the result of fromChunks: { bytes } or { found, count }.
+ */
+export async function decodeProofImage(file, fromChunks) {
+  const bitmap = await createImageBitmap(file);
+  const payloads = [];
+  let last = { found: 0, count: 0 };
+  try {
+    const size = Math.max(bitmap.width, bitmap.height);
+    const scales = [1, 1.5, 2, 0.75, 2.5].filter((s) => size * s <= 6000);
+    for (const scale of scales) {
+      for (const binarizer of ['LocalAverage', 'GlobalHistogram']) {
+        const img = canvasFrom(bitmap, scale, scale > 1 ? 'none' : 'high');
+        const results = await readBarcodes(img, {
+          formats: ['QRCode'], tryHarder: true, tryRotate: false, tryInvert: false, maxNumberOfSymbols: 64, binarizer,
+        });
+        payloads.push(...results.filter((r) => r.isValid).map((r) => r.bytes));
+        last = await fromChunks(payloads);
+        if (last.bytes) return last;
+      }
+    }
+  } finally {
+    bitmap.close();
+  }
+  return last;
+}

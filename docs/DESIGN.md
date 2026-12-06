@@ -124,6 +124,31 @@ Multithreading needs cross-origin isolation (`COOP: same-origin`,
 `COEP: require-corp`). Without it bb.js runs single-threaded, which is
 several times slower but still works.
 
+## Sharing as an image
+
+The "Image à partager" is a PNG (2400 px wide) showing the logo, the
+sentence and the verified claim, plus the whole proof as QR codes. The site
+reads those codes back when the image is imported in the "Vérifier" tab.
+
+* Compact form (`web/src/lib/compact.js`): claims, the three circuit outputs
+  and the 14.6 KB proof, 14.7 KB in all. The 71 public inputs are omitted:
+  they are recomputed from the claims and the DGFiP key list, then checked
+  by the normal verification.
+* One proof cannot fit in "a couple" of QR codes: a QR code holds at most
+  2,953 bytes (version 40, ECC L). The compact form is split evenly over
+  **6 codes**. Each starts with a 9-byte header (magic, version, 4-byte set
+  id = SHA-256 prefix of the data, index, count), so the codes can be read
+  in any order and a missing one is reported.
+* Layout: 2 codes per row. In tests, the image still verifies after
+  downscaling to 600 px wide with JPEG compression (q70), and at 1080 px
+  with q50, which is harsher than what the main social networks apply. With
+  3 per row the image is less tall but fails below about 1000 px. The
+  drawback is the tall format (about 1:1.9), which feeds limited to 4:5,
+  such as Instagram, will crop.
+* The text drawn on the image is for people only. The verifier shows the
+  claims decoded from the QR codes, so editing the text in an image editor
+  changes nothing.
+
 ## Privacy and security notes
 
 * What a proof reveals: the sentence, the threshold, the amount field, the

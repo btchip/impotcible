@@ -117,3 +117,8 @@ code.id { font-size: 0.8rem; }
 
 footer.site { border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
 footer.site p { margin: 18px 0; }
+
+.result h3 { font-size: 1rem; margin: 22px 0 4px; }
+.share-image { margin-top: 18px; }
+.card-preview { margin: 10px 0; border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #f9fafb; text-align: center; color: var(--muted); }
+.card-preview img { max-width: 100%; max-height: 520px; display: block; margin: 0 auto; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); }

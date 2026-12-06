@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { parse, verify } from '../src/lib/twoddoc.js';
 import { prove, verifyBundle, getApi } from '../src/lib/proof.js';
 import { textToField } from '../src/lib/inputs.js';
+import { encodeCompact, decodeCompact, toChunks, fromChunks, QR_CAPACITY } from '../src/lib/compact.js';
 
 const circuit = JSON.parse(readFileSync(new URL('../src/circuit/impotcible.json', import.meta.url)));
 const vk = Buffer.from(JSON.parse(readFileSync(new URL('../src/circuit/vk.json', import.meta.url))).vk, 'base64');
@@ -32,6 +33,16 @@ for (const img of process.argv.slice(2)) {
   check(bundle.claims.signatureDate === doc.header.signatureDate, `signature date output = ${bundle.claims.signatureDate}`);
   const res = await verifyBundle(bundle, { vk });
   check(res.ok, `bundle verifies (${res.errors.join('; ')})`);
+
+  // Compact / QR form: chunk, shuffle, duplicate, reassemble, verify.
+  const compact = encodeCompact(bundle);
+  const chunks = await toChunks(compact);
+  check(chunks.every((c) => c.length <= QR_CAPACITY), `compact form ${compact.length} bytes in ${chunks.length} QR codes`);
+  const shuffled = [...chunks].reverse().concat([chunks[0]], [Uint8Array.of(1, 2, 3)]);
+  check(!(await fromChunks(chunks.slice(1))).bytes, 'incomplete QR set is reported');
+  const rebuilt = await decodeCompact((await fromChunks(shuffled)).bytes);
+  check(JSON.stringify(rebuilt) === JSON.stringify(bundle), 'compact round trip is lossless');
+  check((await verifyBundle(rebuilt, { vk })).ok, 'bundle rebuilt from QR codes verifies');
 
   const tamper = async (label, f) => {
     const b = structuredClone(bundle); f(b);
