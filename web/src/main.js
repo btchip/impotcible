@@ -402,6 +402,23 @@ $('tab-verifier').addEventListener('drop', (e) => {
 
 // ------------------------------------------------------------------ init
 
+// Commit the site was built from ("abc1234+" if built with uncommitted changes).
+{
+  const id = __APP_VERSION__;
+  const commit = id.replace(/\+$/, '');
+  const el = $('version');
+  el.textContent = 'Version ';
+  if (/^[0-9a-f]{7,}$/.test(commit)) {
+    const a = document.createElement('a');
+    a.href = `https://github.com/btchip/impotcible/commit/${commit}`;
+    a.rel = 'noopener';
+    a.textContent = commit;
+    el.append(a, id.endsWith('+') ? ' (modifiée)' : '');
+  } else {
+    el.append(id);
+  }
+}
+
 $('vk-info').textContent = `Système de preuve ${ENGINE} · empreinte de la clé de vérification (SHA-256) : ${VERIFIER_KEY_SHA256}`;
 updateFieldNote();
 updateProveButton();
