@@ -1,5 +1,104 @@
+diff --git a/ntt/src/ntt.rs b/ntt/src/ntt.rs
+index 5ede429c..47890c95 100644
+--- a/ntt/src/ntt.rs
++++ b/ntt/src/ntt.rs
+@@ -1,5 +1,3 @@
+-#[cfg(target_arch = "wasm32")]
+-use crate::b51_interleaved::ntt_nr_b51;
+ use {
+     crate::ark_interleaved::ntt_nr_ark,
+     ark_bn254::Fr,
+@@ -111,10 +109,10 @@ static ENGINE: LazyLock<RwLock<NTTEngine>> = LazyLock::new(|| RwLock::new(NTTEng
+ /// * `values` - A mutable reference to an NTT container holding the
+ ///   coefficients to be transformed.
+ pub fn ntt_nr(values: &mut [Fr], codeword_size: usize, num_groups: usize) {
+-    #[cfg(not(target_arch = "wasm32"))]
++    // impotcible: not the b51 kernel on wasm32. It relies on
++    // f64x2.relaxed_madd being fused, which WebAssembly leaves to the engine:
++    // JavaScriptCore (WebKit) computes it unfused and the proofs are invalid.
+     ntt_nr_ark(values, codeword_size, num_groups);
+-    #[cfg(target_arch = "wasm32")]
+-    ntt_nr_b51(values, codeword_size, num_groups);
+ }
+ 
+ pub fn extend_roots_table<'a>(codeword_size: usize) -> RwLockReadGuard<'a, NTTEngine> {
+diff --git a/provekit/backend/bn254/src/witness/scheduling/splitter.rs b/provekit/backend/bn254/src/witness/scheduling/splitter.rs
+index 0c51887b..b97fbaea 100644
+--- a/provekit/backend/bn254/src/witness/scheduling/splitter.rs
++++ b/provekit/backend/bn254/src/witness/scheduling/splitter.rs
+@@ -41,9 +41,7 @@ impl std::error::Error for SplitError {}
+ 
+ /// Analyzes witness builder dependencies and splits them into w1/w2 groups.
+ ///
+-/// Uses backward reachability from challenge consumers (lookup builders) to
+-/// identify which builders must be committed before challenge extraction (w1),
+-/// minimizing overhead. Balances witness counts between w1 and w2.
++/// Places challenge-dependent builders in w2 and all other builders in w1.
+ pub struct WitnessSplitter<'a> {
+     witness_builders: &'a [WitnessBuilder],
+     deps:             DependencyInfo,
+@@ -164,21 +162,10 @@ impl<'a> WitnessSplitter<'a> {
+             }
+         }
+ 
+-        // Step 6: Calculate witness counts for balancing
+-        let mut w1_witness_count: usize = mandatory_w1
+-            .iter()
+-            .map(|&idx| DependencyInfo::extract_writes(&self.witness_builders[idx]).len())
+-            .sum();
+-
+-        let mut w2_witness_count: usize = mandatory_w2
+-            .iter()
+-            .map(|&idx| DependencyInfo::extract_writes(&self.witness_builders[idx]).len())
+-            .sum();
+-
+-        // Step 7: Assign free builders greedily while respecting dependencies
++        // Step 6: Assign free builders while respecting dependencies.
+         // Rule: if any dependency is in w2, the builder must also be in w2
+-        // (because w1 is solved before w2)
+-        // A free builder for public input witnesses goes in w1.
++        // (because w1 is solved before w2). A free builder for public input
++        // witnesses goes in w1.
+         let mut w1_set = mandatory_w1;
+         let mut w2_set = mandatory_w2;
+ 
+@@ -191,30 +178,24 @@ impl<'a> WitnessSplitter<'a> {
+                     .map_or(false, |&producer| w2_set.contains(&producer))
+             });
+ 
+-            let witness_count = DependencyInfo::extract_writes(&self.witness_builders[idx]).len();
+-
+             // If free builder writes a public witness, add it to w1_set.
+             if let WitnessBuilder::Acir(_, acir_idx) = &self.witness_builders[idx] {
+                 if acir_public_inputs_indices_set.contains(&(*acir_idx as u32)) {
+                     w1_set.insert(idx);
+-                    w1_witness_count += witness_count;
+                     continue;
+                 }
+             }
+ 
++            // Commit challenge-independent witnesses, including lookup
++            // multiplicities, in w1 before sampling challenges.
+             if must_be_w2 {
+                 w2_set.insert(idx);
+-                w2_witness_count += witness_count;
+-            } else if w1_witness_count <= w2_witness_count {
+-                w1_set.insert(idx);
+-                w1_witness_count += witness_count;
+             } else {
+-                w2_set.insert(idx);
+-                w2_witness_count += witness_count;
++                w1_set.insert(idx);
+             }
+         }
+ 
+-        // Step 8: Convert sets to sorted vectors
++        // Step 7: Convert sets to sorted vectors
+         let mut w1_indices: Vec<usize> = w1_set.into_iter().collect();
+         let mut w2_indices: Vec<usize> = w2_set.into_iter().collect();
+ 
 diff --git a/provekit/common/src/whir_r1cs.rs b/provekit/common/src/whir_r1cs.rs
-index 60975a9..ec4dc6a 100644
+index 60975a9e..ec4dc6a7 100644
 --- a/provekit/common/src/whir_r1cs.rs
 +++ b/provekit/common/src/whir_r1cs.rs
 @@ -76,10 +76,12 @@ const ZOOK_RATE_SCHEDULE: RateSchedule = RateSchedule::Adaptive {
@@ -39,7 +138,7 @@ index 60975a9..ec4dc6a 100644
          hash_id,
      }
 diff --git a/tooling/provekit-wasm/src/prover.rs b/tooling/provekit-wasm/src/prover.rs
-index bb87f3d..20166d8 100644
+index bb87f3d2..20166d84 100644
 --- a/tooling/provekit-wasm/src/prover.rs
 +++ b/tooling/provekit-wasm/src/prover.rs
 @@ -49,6 +49,15 @@ impl Prover {
@@ -59,7 +158,7 @@ index bb87f3d..20166d8 100644
      pub fn prove_js(&mut self, witness_map: JsValue) -> Result<JsValue, JsError> {
          let proof = self.prove_inner(witness_map)?;
 diff --git a/tooling/provekit-wasm/src/verifier.rs b/tooling/provekit-wasm/src/verifier.rs
-index b9945e7..e621607 100644
+index b9945e79..e6216071 100644
 --- a/tooling/provekit-wasm/src/verifier.rs
 +++ b/tooling/provekit-wasm/src/verifier.rs
 @@ -36,6 +36,18 @@ impl Verifier {

@@ -131,15 +131,43 @@ treated as insecure (https://blog.ethereum.org/2026/12/06/bn254-security-warning
 * Key preparation is not byte-reproducible, but keys from different runs are
   interchangeable (checked: a proof made with one run's prover key verifies
   with another run's verifier key).
+* The patch includes ProveKit PR #523 (merged into ProveKit's `v1` branch,
+  not `main`), which fixes issue #503: the witness splitter could commit the
+  LogUp lookup multiplicities after the challenge, so a prover could satisfy
+  range checks with out-of-range values. With the fix, every
+  challenge-independent witness is committed before the challenge. Proofs
+  made with the earlier keys (format version 1) are refused.
+* The patch also makes WebAssembly use ProveKit's portable NTT. The faster
+  one computes products with `f64x2.relaxed_madd` and is only correct if the
+  engine fuses it, which WebAssembly does not require: WebKit does not, and
+  its proofs were invalid (reported by molly.sh). It costs about 4–6 s of
+  proving. The worker also verifies every proof before returning it, so an
+  engine that computes something differently gives an error, not a proof
+  nobody can verify.
+
+### What the verifier checks outside the circuit
+
+The proof file is untrusted. `verifyBundle` (`web/src/lib/proof.js`):
+
+* accepts only the known fields, each with its expected type, and takes the
+  DGFiP public key from the trust list only (a `key` field in the claims
+  used to replace it, reported by molly.sh on 7 December 2026);
+* accepts only the amount fields the site offers (41, 4V, 4X, 4Z): the
+  circuit binds only the second character of the tag;
+* accepts the identifier only in one spelling (`0x` and 64 lowercase hex
+  digits) and the domain only in canonical form (lowercase ASCII, `xn--`
+  for internationalised names, no spaces or invisible characters), so that
+  one taxpayer cannot show several identifiers for the same domain;
+* checks the signature date against the certificate's validity period.
 
 ## Feasibility: measured
 
 | | |
 |---|---|
-| Circuit size | 304,050 R1CS constraints (P-256 signature checked with noir-ecdsa) |
-| Proving, headless Chromium, 8 threads | 7.5–9.5 s, from clicking to the proof |
+| Circuit size | 304,190 R1CS constraints (P-256 signature checked with noir-ecdsa) |
+| Proving, headless, 8 threads | Chromium 14.5–17 s, Firefox 17 s, WebKit 19–21 s, from clicking to the proof |
 | Verification in browser | 0.4–0.5 s once loaded, 1.6 s for an image including decoding |
-| Proof | 347–350 KB (postcard encoding), incompressible |
+| Proof | 356–357 KB (postcard encoding), incompressible |
 | Static assets | ~18 MB uncompressed: ProveKit WASM 5.4 MB (1.2 MB gzip), prover key 2.6 MB, verifier key 3.9 MB, ACVM 3 MB, zxing, pdf.js |
 
 Network: only the page's own origin is contacted.

@@ -4,10 +4,11 @@
 // Isomorphic: runs in the browser and in Node.
 
 import { hexDaysToDate } from './twoddoc.js';
-import { FORMAT, FORMAT_VERSION, toBase64, fromBase64 } from './proof.js';
+import { FORMAT, FORMAT_VERSION, OUTDATED, toBase64, fromBase64 } from './proof.js';
 import { parseStamp, stampFromParts } from './timestamp.js';
 
-const COMPACT_VERSION = 1;
+// v2: proofs made with the keys regenerated after the ProveKit LogUp fix.
+const COMPACT_VERSION = 2;
 
 const enc = new TextEncoder();
 const dec = new TextDecoder('utf-8', { fatal: true });
@@ -78,6 +79,7 @@ export function encodeCompact(bundle) {
 export function decodeCompact(bytes) {
   const r = new Reader(bytes);
   const version = r.u8();
+  if (version >= 1 && version < COMPACT_VERSION) throw new Error(OUTDATED);
   if (version !== COMPACT_VERSION) throw new Error('version de preuve compacte inconnue');
   const field = r.ascii(2);
   const threshold = r.u64().toString();

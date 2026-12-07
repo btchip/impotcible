@@ -66,10 +66,14 @@ machine:
 `tools/provekit/impotcible.patch` sets rate 1/16 and 16 PoW bits. The
 parameters are written into the keys by `prepare`, so proofs and keys stay
 consistent whatever binary reads them. The site stores proofs in
-ProveKit's postcard encoding, 347–350 KB including the 73 public inputs
+ProveKit's postcard encoding, 356–357 KB including the 73 public inputs
 (the table above is the CLI's `.np` file).
 
 ## Review of the signature check (noir-ecdsa v0.4.1, noir_bigcurve v0.14.0-1, noir-bignum v0.10.0-1)
+
+The circuit now uses noir-ecdsa v0.5.0 (noir_bigcurve v0.14.0-2,
+noir-bignum v0.10.0-2), which fixes the acceptance of a non-canonical R.x
+reported by molly.sh. The review below is of v0.4.1 and was not redone.
 
 Checked by reading the code on 6 December 2026. No soundness issue found on
 the path used here; this is not an audit.

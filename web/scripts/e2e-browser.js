@@ -96,7 +96,19 @@ export async function run(samples) {
       b.claims.createdAt = stampFromParts(parseStamp(b.claims.createdAt).unixSeconds, 540);
       b.claims.timeZone = 'Asia/Tokyo';
     });
-    await tamper('other format version', (b) => (b.version = 2));
+    await tamper('previous format version (keys before the ProveKit fix)', (b) => (b.version = 1));
+    await tamper('unknown format version', (b) => (b.version = 99));
+    {
+      const old = encodeCompact(bundle);
+      old[0] = 1; // image band of a version 1 proof
+      let message = '';
+      try {
+        decodeCompact(old);
+      } catch (e) {
+        message = e.message;
+      }
+      check(/régénérer/.test(message), `image of a previous version is reported as outdated: ${message}`);
+    }
     await tamper('flipped proof byte', (b) => {
       const p = fromBase64(b.proof);
       p[p.length >> 1] ^= 1;
@@ -139,6 +151,17 @@ export async function run(samples) {
       check(!r.ok, `rejects ${label}: ${r.errors[0]}`);
     }
     await tamper('unexpected claim field', (b) => (b.claims.extra = 1));
+    // Reported by molly.sh: loose bindings around a valid proof.
+    await tamper('field with extra text (only its 2nd character is bound)', (b) => (b.claims.field = `${field} (impôt sur le revenu net)`));
+    await tamper('field the site does not offer', (b) => (b.claims.field = field[0] + 'W'));
+    await tamper('identifier in uppercase hex', (b) => (b.claims.identifier = '0x' + b.claims.identifier.slice(2).toUpperCase()));
+    await tamper('identifier in decimal', (b) => (b.claims.identifier = BigInt(b.claims.identifier).toString()));
+    await tamper('identifier with a leading space', (b) => (b.claims.identifier = ' ' + b.claims.identifier));
+    for (const [label, domain] of [['zero-width space', 'exemple.fr\u200b'], ['uppercase', 'Exemple.fr']]) {
+      const odd = await prove({ doc, key: v.key, stamp, claims: { statement: 'x', field, threshold: amount, domain } });
+      const r = await verifyBundle(odd);
+      check(!r.ok, `rejects a genuine proof for a non-canonical domain (${label}): ${r.errors[0]}`);
+    }
 
     let threw = false;
     try {

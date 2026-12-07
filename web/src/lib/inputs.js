@@ -14,6 +14,27 @@ const bytesFromBig = (n, len) => {
   return Uint8Array.from(hex.match(/../g).map((b) => parseInt(b, 16)));
 };
 
+/**
+ * Canonical form of a domain for the anonymous identifier: lowercase ASCII,
+ * internationalised names in their xn-- form (so look-alike letters show), at
+ * least two labels. Spaces, zero-width and other invisible characters are
+ * refused, so that one domain cannot be written several ways, each giving its
+ * own identifier. Returns '' for no domain, null if the text is not a domain.
+ */
+export function canonicalDomain(text) {
+  const s = String(text).normalize('NFC').trim().toLowerCase();
+  if (!s) return '';
+  if (/[^\p{L}\p{M}\p{N}.-]/u.test(s)) return null;
+  let host;
+  try {
+    host = new URL(`https://${s}/`).hostname;
+  } catch {
+    return null;
+  }
+  const label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+  return host.length <= 253 && new RegExp(`^${label}(?:\\.${label})+$`).test(host) ? host : null;
+}
+
 /** SHA-256 of the UTF-8 text, truncated to 31 bytes (fits in a BN254 field). 0 for "". */
 export async function textToField(text) {
   if (!text) return 0n;

@@ -52,6 +52,15 @@ async function prove({ id, keys, inputs }) {
   const { witness, returnValue } = await new Noir(circuit).execute(inputs);
   postMessage({ id, step: 'prove' });
   const proof = prover.proveCompact(decompressWitness(witness));
+  // Check the proof before handing it out: a browser that computes some
+  // WebAssembly instruction differently could produce a proof that nobody
+  // can verify (as WebKit did with ProveKit's relaxed-SIMD multiplication).
+  const check = await verify({ keys, proof });
+  if (!check.valid) {
+    throw new Error(
+      'ce navigateur a produit une preuve invalide (calcul incorrect). Essayez un autre navigateur, par exemple Chrome ou Firefox, et signalez le problème sur GitHub',
+    );
+  }
   return { proof, returnValue };
 }
 

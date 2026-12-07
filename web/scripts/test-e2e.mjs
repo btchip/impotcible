@@ -3,9 +3,10 @@
 // reject tampered proofs. The checks themselves are in e2e-browser.js.
 // Payloads come from the Python decoder:
 //   node scripts/test-e2e.mjs ../samples/2024_1.png ../samples/Avis_2026.pdf
+// BROWSER=webkit or BROWSER=firefox to test another engine (default chromium).
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'vite';
-import { chromium } from 'playwright';
+import * as playwright from 'playwright';
 
 const py = new URL('../../.venv/bin/python', import.meta.url).pathname;
 const tools = new URL('../../tools', import.meta.url).pathname;
@@ -24,12 +25,15 @@ const samples = files.map((name) => ({
 const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'error', server: { port: 0 } });
 await server.listen();
 const url = server.resolvedUrls.local[0];
-const browser = await chromium.launch();
+const engine = process.env.BROWSER || 'chromium';
+const browser = await playwright[engine].launch();
+console.log(`${engine} ${browser.version()}`);
 let code = 1;
 try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log('page error:', e.message));
   await page.goto(url);
+  console.log('cross-origin isolated:', await page.evaluate(() => crossOriginIsolated), '| threads:', await page.evaluate(() => navigator.hardwareConcurrency));
   const { lines, failures } = await page.evaluate((s) => import('/scripts/e2e-browser.js').then((m) => m.run(s)), samples);
   console.log(lines.join('\n'));
   console.log(failures ? `${failures} FAILED` : 'all good');

@@ -20,7 +20,21 @@ const isolation = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
+// Vite serves some internal files (e.g. the client env module imported by
+// workers) without the configured headers; WebKit then refuses to load the
+// proof worker. Set the headers on every dev-server response.
+const isolateAll = {
+  name: 'isolate-all-responses',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      for (const [k, v] of Object.entries(isolation)) res.setHeader(k, v);
+      next();
+    });
+  },
+};
+
 export default defineConfig({
+  plugins: [isolateAll],
   base: './',
   define: { __APP_VERSION__: JSON.stringify(gitVersion()) },
   server: { headers: isolation },

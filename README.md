@@ -39,6 +39,7 @@ cd web && npm install
 npx playwright install chromium        # for the end-to-end test
 node scripts/test-band.mjs             # data band and Reed–Solomon
 node scripts/test-e2e.mjs ../samples/2024_1.png ../samples/Avis_2026.pdf
+BROWSER=webkit node scripts/test-e2e.mjs ../samples/Avis_2026.pdf   # also firefox
 npm run dev                            # http://localhost:5173
 npm run build                          # static site in web/dist
 ```
@@ -51,3 +52,11 @@ cannot send headers (GitHub Pages), `coi.js` installs a service worker
 (`coi-sw.js`) that adds them and reloads the page once.
 
 `samples/` contains real tax data and is git-ignored.
+
+## Security reports
+
+Report vulnerabilities in [GitHub issues](https://github.com/btchip/impotcible/issues).
+
+| Date | Reporter | Report |
+|---|---|---|
+| 2026-12-07 | Molly | [I paid €9,999,999,999 in income tax, and I have the zero-knowledge proof](https://molly.sh/posts/impotcible-zkp-claims-key-forgery/) |

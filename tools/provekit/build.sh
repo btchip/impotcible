@@ -10,11 +10,21 @@
 #   - WHIR rate 1/16 and 16 proof-of-work bits (smaller proofs, same 128-bit
 #     target; only key preparation depends on it, the keys carry the setting)
 #   - proveCompact / verifyCompact WASM bindings (postcard-encoded proofs)
+#   - upstream PR #523 (merged into ProveKit's v1 branch, not main), the fix
+#     for issue #503: the witness splitter could commit LogUp multiplicities
+#     after the challenge, letting a prover bypass range checks. The split
+#     is computed by `prepare` and stored in the keys.
+#   - the portable (arkworks) NTT on wasm32 instead of the b51 kernel, whose
+#     field multiplication needs f64x2.relaxed_madd to be fused: WebAssembly
+#     leaves that to the engine, and WebKit's unfused result made every proof
+#     generated in Safari's engine invalid. Proving only; keys unchanged.
 #
 # Key preparation is not byte-for-byte reproducible (the files differ between
 # runs) but it is functionally: proofs made with one run's prover key verify
-# with another run's verifier key. Regenerating the keys only changes the
-# fingerprint shown on the site; existing proofs remain valid.
+# with another run's verifier key. Regenerating the keys from the same
+# circuit and patch only changes the fingerprint shown on the site; existing
+# proofs remain valid. A change to the circuit or to the splitter does not
+# keep them valid.
 #
 # Set PROVEKIT_SRC to reuse an existing checkout.
 set -euo pipefail

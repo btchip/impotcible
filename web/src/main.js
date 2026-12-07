@@ -1,10 +1,11 @@
 import { parse, verify, AMOUNT_FIELDS, AMOUNT_FIELD_ORDER, FISCAL_FIELDS, TwoDDocError } from './lib/twoddoc.js';
-import { prove, verifyBundle, warmUp, ENGINE, VERIFIER_KEY_SHA256 } from './lib/proof.js';
+import { prove, verifyBundle, warmUp, ENGINE, VERIFIER_KEY_SHA256, OUTDATED } from './lib/proof.js';
 import { decodeFile, startCamera, decodeProofImage } from './scan.js';
 import { renderCard } from './card.js';
 import { decodeCompact } from './lib/compact.js';
 import { euro, frDate, amountClaim, formatStamp, tweetText } from './wording.js';
 import { localStamp } from './lib/timestamp.js';
+import { canonicalDomain } from './lib/inputs.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,10 +29,10 @@ function show(el, html, kind) {
 
 function route() {
   const hash = location.hash.slice(1);
-  selectTab(['creer', 'verifier', 'comment', 'mentions'].includes(hash) ? hash : 'creer');
+  selectTab(['creer', 'verifier', 'comment', 'casse', 'mentions'].includes(hash) ? hash : 'creer');
 }
 function selectTab(name) {
-  for (const t of ['creer', 'verifier', 'comment', 'mentions']) $('tab-' + t).hidden = t !== name;
+  for (const t of ['creer', 'verifier', 'comment', 'casse', 'mentions']) $('tab-' + t).hidden = t !== name;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.dataset.tab === name));
 }
 addEventListener('hashchange', route);
@@ -70,10 +71,12 @@ function updateProveButton() {
   else if (!state.doc) reason = 'Importez ou scannez le 2D-Doc de votre avis (étape 3).';
   else if (state.doc.get(tag) === undefined) reason = 'Ce montant ne figure pas dans votre avis : choisissez-en un autre.';
   else if (Number(state.doc.get(tag)) < threshold) reason = 'Le seuil dépasse le montant de votre avis : la preuve est impossible.';
+  else if ($('domain-box').open && canonicalDomain($('domain').value) === null) reason = 'Le domaine n’est pas un nom de domaine valide (par exemple association-exemple.fr).';
   $('prove-btn').disabled = !!reason;
   $('prove-hint').textContent = reason || 'Le calcul prend de quelques secondes à une minute selon votre appareil.';
 }
 ['statement', 'threshold', 'field', 'domain'].forEach((id) => $(id).addEventListener('input', () => { updateFieldNote(); updateProveButton(); }));
+$('domain-box').addEventListener('toggle', updateProveButton);
 $('threshold').addEventListener('blur', () => {
   const n = parseAmount($('threshold').value);
   if (n !== null) $('threshold').value = new Intl.NumberFormat('fr-FR').format(n);
@@ -198,7 +201,7 @@ $('prove-btn').addEventListener('click', async () => {
     statement: $('statement').value.trim(),
     field: $('field').value,
     threshold: parseAmount($('threshold').value),
-    domain: $('domain-box').open ? $('domain').value.trim().toLowerCase() : '',
+    domain: $('domain-box').open ? canonicalDomain($('domain').value) : '',
   };
   const stamp = localStamp(); // when the proof is requested, from this computer's clock
   $('prove-btn').disabled = true;
@@ -389,7 +392,8 @@ async function verifyImage(f) {
     runVerification(bundle);
   } catch (e) {
     console.error(e);
-    out.innerHTML = `<p class="status bad">Image illisible : ${escapeHtml(e.message || e)}</p>`;
+    const text = e.message === OUTDATED ? OUTDATED : `Image illisible : ${e.message || e}`;
+    out.innerHTML = `<p class="status bad">${escapeHtml(text)}</p>`;
   }
 }
 

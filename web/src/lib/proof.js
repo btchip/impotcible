@@ -3,12 +3,16 @@
 // runs in a worker (provekit.worker.js); this module builds the inputs and
 // checks every displayed claim against the public inputs the proof commits to.
 
-import { circuitInputs, publicInputs, flattenPublicInputs, NUM_PUBLIC_INPUTS } from './inputs.js';
-import { findKey, hexDaysToDate } from './twoddoc.js';
+import { circuitInputs, publicInputs, flattenPublicInputs, canonicalDomain, NUM_PUBLIC_INPUTS } from './inputs.js';
+import { findKey, hexDaysToDate, AMOUNT_FIELD_ORDER } from './twoddoc.js';
 import keyInfo from '../../public/provekit/keys.json';
 
 export const FORMAT = 'impotcible-preuve';
-export const FORMAT_VERSION = 1;
+// v2: keys regenerated after the ProveKit LogUp fix (PR #523); v1 proofs
+// used keys open to forged range checks.
+export const FORMAT_VERSION = 2;
+export const OUTDATED =
+  'Cette preuve a été créée avec une version précédente d’impotcible, qui n’est plus acceptée. Demandez à la personne qui vous l’a envoyée de la régénérer.';
 export const ENGINE = 'ProveKit (Spartan + WHIR, SHA-256)';
 export const VERIFIER_KEY_SHA256 = keyInfo['impotcible.pkv'].sha256;
 
@@ -104,14 +108,17 @@ const BUNDLE_FIELDS = ['format', 'version', 'claims', 'proof'];
 const isStr = (v) => typeof v === 'string';
 const CLAIM_TYPES = {
   statement: isStr,
-  field: isStr,
+  // The circuit binds only the second character of the tag: the full tag
+  // must be one of the amounts the site offers.
+  field: (v) => AMOUNT_FIELD_ORDER.includes(v),
   threshold: (v) => isStr(v) && /^\d{1,20}$/.test(v),
-  domain: isStr,
+  domain: (v) => isStr(v) && canonicalDomain(v) === v,
   year: Number.isSafeInteger,
   signatureDate: isStr,
   ca: isStr,
   cert: isStr,
-  identifier: (v) => v === null || (isStr(v) && /^0x[0-9a-f]{1,64}$/i.test(v)),
+  // One spelling only: 0x and 64 lowercase hex digits, or null without a domain.
+  identifier: (v) => v === null || (isStr(v) && /^0x[0-9a-f]{64}$/.test(v)),
   createdAt: isStr,
   timeZone: isStr,
 };
@@ -122,6 +129,9 @@ const CLAIM_TYPES = {
  * to. Returns { ok, errors[], claims }.
  */
 export async function verifyBundle(bundle) {
+  if (bundle?.format === FORMAT && Number.isInteger(bundle.version) && bundle.version >= 1 && bundle.version < FORMAT_VERSION) {
+    return { ok: false, errors: [OUTDATED] };
+  }
   if (bundle?.format !== FORMAT || bundle.version !== FORMAT_VERSION || typeof bundle.proof !== 'string') {
     return { ok: false, errors: ["Ce fichier n'est pas une preuve impotcible (format ou version inconnus)."] };
   }
@@ -178,11 +188,7 @@ export async function verifyBundle(bundle) {
   if (sigDate && (sigDate < key.notBefore || sigDate > key.notAfter)) {
     errors.push(`Le 2D-Doc a été signé (${sigDate}) hors de la période de validité du certificat ${c.ca}/${c.cert}.`);
   }
-  let expectedId = null;
-  try {
-    expectedId = c.domain ? BigInt(c.identifier) : 0n;
-  } catch {}
-  if (c.domain ? expectedId !== identifier : identifier !== 0n) {
+  if (c.domain ? c.identifier !== fieldHex(identifier) : c.identifier !== null || identifier !== 0n) {
     errors.push("L'identifiant anonyme annoncé ne correspond pas à la preuve.");
   }
   return { ok: !errors.length, errors, claims: c };
