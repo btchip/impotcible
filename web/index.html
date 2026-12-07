@@ -224,22 +224,23 @@
         <h3>Hébergement</h3>
         <p>
           Le site est publié sur <a href="https://ipfs.tech" rel="noopener">IPFS</a>, un réseau où chaque fichier est
-          désigné par l'empreinte de son contenu. Le nom ENS <strong>impotcible.eth</strong> pointe vers l'adresse
-          IPFS de la version en cours.
+          désigné par l'empreinte de son contenu. Le nom <strong>impotcible</strong> est enregistré sur
+          <a href="https://gwei.domains" rel="noopener">gwei.domains</a>, un service de noms immuable comparable à
+          ENS, et pointe vers l'adresse IPFS de la version en cours. Seul le propriétaire du nom, l'auteur
+          d'impotcible, peut changer cette adresse pour publier une nouvelle version.
         </p>
         <p>
-          L'adresse habituelle, <a href="https://impotcible.eth.limo">impotcible.eth.limo</a>, passe par une
-          passerelle publique exploitée par <a href="https://eth.limo" rel="noopener">eth.limo</a>, pas par impotcible.
-          Comme tout serveur web, cette passerelle voit votre adresse IP, l'heure et les fichiers du site demandés, et
-          peut les journaliser selon ses propres règles. Elle ne voit jamais vos données : elles ne quittent pas votre
-          ordinateur.
+          L'adresse habituelle, <a href="https://impotcible.gwei.limo">impotcible.gwei.limo</a>, passe par une
+          passerelle IPFS publique, gwei.limo, qui n'est pas exploitée par impotcible. Comme tout serveur web, cette
+          passerelle voit votre adresse IP, l'heure et les fichiers du site demandés, et peut les journaliser selon ses
+          propres règles. Elle ne voit jamais vos données : elles ne quittent pas votre ordinateur.
         </p>
         <p>Pour vous passer de tout intermédiaire :</p>
         <ol>
           <li>
-            lisez l'enregistrement <code>contenthash</code> de <strong>impotcible.eth</strong> dans ENS, par exemple
-            sur <a href="https://app.ens.domains/impotcible.eth" rel="noopener">app.ens.domains</a> ou avec votre
-            propre nœud Ethereum ; il donne l'identifiant IPFS (CID) du site ;
+            consultez la fiche du nom sur
+            <a href="https://gwei.domains/#impotcible" rel="noopener">gwei.domains/#impotcible</a> ; elle donne
+            l'identifiant IPFS (CID) de la version en cours ;
           </li>
           <li>
             ouvrez ce CID avec votre propre nœud IPFS (IPFS Desktop ou Kubo), sous la forme
