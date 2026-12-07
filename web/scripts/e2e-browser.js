@@ -96,7 +96,7 @@ export async function run(samples) {
       b.claims.createdAt = stampFromParts(parseStamp(b.claims.createdAt).unixSeconds, 540);
       b.claims.timeZone = 'Asia/Tokyo';
     });
-    await tamper('old format version (BN254)', (b) => (b.version = 2));
+    await tamper('other format version', (b) => (b.version = 2));
     await tamper('flipped proof byte', (b) => {
       const p = fromBase64(b.proof);
       p[p.length >> 1] ^= 1;

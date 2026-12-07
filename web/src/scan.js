@@ -205,23 +205,9 @@ export async function decodeProofImage(file) {
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(bitmap, 0, 0);
-    const image = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
-    try {
-      const { grey, rows } = bandFromImage(image);
-      return (await decodeBand(grey, rows)).payload;
-    } catch (e) {
-      if (await hasOldProofQrCodes(image)) {
-        throw new Error('cette image provient d’une ancienne version d’impotcible (QR codes, courbe BN254 considérée comme non sûre) ; la preuve doit être régénérée');
-      }
-      throw e;
-    }
+    const { grey, rows } = bandFromImage(ctx.getImageData(0, 0, bitmap.width, bitmap.height));
+    return (await decodeBand(grey, rows)).payload;
   } finally {
     bitmap.close();
   }
-}
-
-/** Images of the previous version carried the proof in QR codes ("IP" chunks). */
-async function hasOldProofQrCodes(image) {
-  const results = await readBarcodes(image, { formats: ['QRCode'], tryHarder: false, maxNumberOfSymbols: 8 });
-  return results.some((r) => r.isValid && r.bytes.length > 9 && r.bytes[0] === 0x49 && r.bytes[1] === 0x50);
 }

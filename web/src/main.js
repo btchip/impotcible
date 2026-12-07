@@ -1,5 +1,5 @@
 import { parse, verify, AMOUNT_FIELDS, AMOUNT_FIELD_ORDER, FISCAL_FIELDS, TwoDDocError } from './lib/twoddoc.js';
-import { prove, verifyBundle, warmUp, fromBase64, ENGINE, VERIFIER_KEY_SHA256 } from './lib/proof.js';
+import { prove, verifyBundle, warmUp, ENGINE, VERIFIER_KEY_SHA256 } from './lib/proof.js';
 import { decodeFile, startCamera, decodeProofImage } from './scan.js';
 import { renderCard } from './card.js';
 import { decodeCompact } from './lib/compact.js';
@@ -28,11 +28,6 @@ function show(el, html, kind) {
 
 function route() {
   const hash = location.hash.slice(1);
-  if (hash.startsWith('preuve=')) {
-    selectTab('verifier');
-    loadProofFromLink(hash.slice(7));
-    return;
-  }
   selectTab(['creer', 'verifier', 'comment'].includes(hash) ? hash : 'creer');
 }
 function selectTab(name) {
@@ -240,14 +235,6 @@ $('prove-btn').addEventListener('click', async () => {
 });
 
 const bundleJson = (b) => JSON.stringify(b);
-// Links of the previous version (#preuve=…) carried the whole proof; current
-// proofs (about 450 KB) are too large for links, but old links still get a
-// clear answer.
-async function linkToBundle(b64) {
-  const bytes = fromBase64(b64.replace(/-/g, '+').replace(/_/g, '/'));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return JSON.parse(await new Response(stream).text());
-}
 
 async function renderResult(bundle) {
   const el = $('result');
@@ -396,15 +383,6 @@ $('tab-verifier').addEventListener('drop', (e) => {
   e.preventDefault();
   verifyFile(e.dataTransfer.files[0]);
 });
-async function loadProofFromLink(b64) {
-  try {
-    const bundle = await linkToBundle(b64);
-    $('verify-text').value = JSON.stringify(bundle);
-    runVerification(bundle);
-  } catch {
-    $('verify-result').innerHTML = '<p class="status bad">Le lien de preuve est incomplet ou abîmé.</p>';
-  }
-}
 
 // ------------------------------------------------------------------ init
 

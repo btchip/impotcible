@@ -7,9 +7,7 @@ import { hexDaysToDate } from './twoddoc.js';
 import { FORMAT, FORMAT_VERSION, toBase64, fromBase64 } from './proof.js';
 import { parseStamp, stampFromParts } from './timestamp.js';
 
-// v1-v3: QR-code images of BN254 (UltraHonk) proofs, no longer accepted.
-// v4: ProveKit proofs.
-const COMPACT_VERSION = 4;
+const COMPACT_VERSION = 1;
 
 const enc = new TextEncoder();
 const dec = new TextDecoder('utf-8', { fatal: true });
@@ -80,9 +78,6 @@ export function encodeCompact(bundle) {
 export function decodeCompact(bytes) {
   const r = new Reader(bytes);
   const version = r.u8();
-  if (version >= 1 && version <= 3) {
-    throw new Error('cette image provient d’une ancienne version d’impotcible (courbe BN254, considérée comme non sûre) ; la preuve doit être régénérée');
-  }
   if (version !== COMPACT_VERSION) throw new Error('version de preuve compacte inconnue');
   const field = r.ascii(2);
   const threshold = r.u64().toString();

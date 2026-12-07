@@ -114,8 +114,6 @@ polynomial commitments, SHA-256 Merkle hashing), whose security rests only
 on hash functions. It replaced Barretenberg UltraHonk, whose commitments rely
 on the BN254 curve, after the Ethereum Foundation warning that BN254 should be
 treated as insecure (https://blog.ethereum.org/2026/12/06/bn254-security-warning).
-Earlier proofs (bundle versions 1–2, image QR codes) are refused with a
-message asking to regenerate them.
 
 * Build: `tools/provekit/build.sh` (pinned ProveKit revision plus
   `tools/provekit/impotcible.patch`) produces the WASM module
@@ -160,7 +158,7 @@ the verified claim; below, the whole proof in a **data band** of grey cells.
 The site reads the band back when the image is imported in the "Vérifier"
 tab.
 
-* Compact form (`web/src/lib/compact.js`, version 4): claims plus the proof,
+* Compact form (`web/src/lib/compact.js`, version 1): claims plus the proof,
   about 348 KB. The public inputs are recomputed from the claims.
 * Band (`web/src/lib/band.js`): one cell per pixel, 2 bits per cell (grey
   levels 0, 85, 170, 255), 2016 cells per row starting at x = 16 and y = 960,

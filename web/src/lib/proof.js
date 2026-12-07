@@ -8,9 +8,7 @@ import { findKey, hexDaysToDate } from './twoddoc.js';
 import keyInfo from '../../public/provekit/keys.json';
 
 export const FORMAT = 'impotcible-preuve';
-// v3: ProveKit proofs. v1 and v2 were UltraHonk proofs over BN254, a curve
-// considered insecure since December 2026: they are no longer accepted.
-export const FORMAT_VERSION = 3;
+export const FORMAT_VERSION = 1;
 export const ENGINE = 'ProveKit (Spartan + WHIR, SHA-256)';
 export const VERIFIER_KEY_SHA256 = keyInfo['impotcible.pkv'].sha256;
 
@@ -108,14 +106,6 @@ export async function prove({ doc, key, claims, stamp, onStep = () => {} }) {
  * to. Returns { ok, errors[], claims }.
  */
 export async function verifyBundle(bundle) {
-  if (bundle?.format === FORMAT && bundle.version < FORMAT_VERSION) {
-    return {
-      ok: false,
-      errors: [
-        'Cette preuve a été produite par une ancienne version d’impotcible, fondée sur la courbe BN254, considérée comme non sûre depuis le 6 décembre 2026. Elle n’est plus acceptée : il faut la régénérer.',
-      ],
-    };
-  }
   if (bundle?.format !== FORMAT || bundle.version !== FORMAT_VERSION || typeof bundle.proof !== 'string') {
     return { ok: false, errors: ["Ce fichier n'est pas une preuve impotcible (format ou version inconnus)."] };
   }
