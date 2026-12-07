@@ -30,17 +30,16 @@ export function amountClaimShort(c) {
 
 export const SITE = 'impotcible.gwei.limo';
 
-const CLAIMS = {
-  41: (y, a) => `Mon foyer a déclaré au moins ${a} de revenus ${y}`,
-  '4V': (y, a) => `J’ai payé au moins ${a} d’impôt sur mes revenus ${y}`,
-  '4X': (y, a) => `J’ai payé au moins ${a} de prélèvement à la source sur mes revenus ${y}`,
-  '4Z': (y, a) => `J’ai payé au moins ${a} de prélèvements sociaux sur mes revenus ${y}`,
+const INDEFINITE = {
+  41: 'un revenu fiscal de référence',
+  '4V': 'un impôt sur le revenu net',
+  '4X': 'une retenue à la source',
+  '4Z': 'des prélèvements sociaux nets',
 };
 
 export function tweetText(c) {
-  const amount = euro(Number(c.threshold));
-  const claim = (CLAIMS[c.field] || ((y, a) => `Le champ ${c.field} de mon avis sur les revenus ${y} est d’au moins ${a}`))(c.year, amount);
-  return `${claim}\n\n« ${c.statement.trim()} »\n\nPreuve vérifiable avec ${SITE}`;
+  const amount = INDEFINITE[c.field] || `un champ ${c.field}`;
+  return `Mon avis d’impôt ${Number(c.year) + 1} indique ${amount} d’au moins ${euro(Number(c.threshold))}\n\nPreuve vérifiable avec ${SITE}`;
 }
 
 /**
