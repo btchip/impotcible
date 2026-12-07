@@ -128,7 +128,7 @@ footer.site .github:hover, footer.site .github:focus-visible { color: var(--ink)
 .card-preview img { max-width: 100%; max-height: 520px; display: block; margin: 0 auto; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); }
 .unverified { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 99px; background: #fff4dc; color: #8a5a00; font-size: 0.78rem; vertical-align: 1px; cursor: help; }
 
-.alert { background: #fbeceb; border-bottom: 1px solid #f0c9c6; color: #7a1d17; font-size: 0.92rem; }
-.alert .wrap { padding-top: 12px; padding-bottom: 12px; }
-.alert a { color: inherit; }
+.notice { background: #eef4fb; border-bottom: 1px solid #d5e3f3; color: #1f3a5f; font-size: 0.9rem; }
+.notice .wrap { padding-top: 10px; padding-bottom: 10px; }
+.notice a { color: inherit; }
 .status.warn { background: #fff4dc; color: #7a4f00; }

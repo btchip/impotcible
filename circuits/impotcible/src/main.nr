@@ -11,6 +11,26 @@
 // Public outputs: year of the income, signature date, pseudonymous ID.
 
 use poseidon::poseidon2::Poseidon2;
+use bignum::BigNum;
+use bigcurve::curves::secp256r1::{Secp256r1_Fq, Secp256r1_Fr};
+use noir_ecdsa::ecdsa::verify_secp256r1_ecdsa;
+
+// ECDSA P-256 in Noir code (emulated field arithmetic): ProveKit does not
+// lower the EcdsaSecp256r1 black box.
+fn verify_p256(px: [u8; 32], py: [u8; 32], signature: [u8; 64], digest: [u8; 32]) -> bool {
+    let mut r = [0; 32];
+    let mut s = [0; 32];
+    for i in 0..32 {
+        r[i] = signature[i];
+        s[i] = signature[32 + i];
+    }
+    verify_secp256r1_ecdsa(
+        Secp256r1_Fq::from_be_bytes(px),
+        Secp256r1_Fq::from_be_bytes(py),
+        digest,
+        (Secp256r1_Fr::from_be_bytes(r), Secp256r1_Fr::from_be_bytes(s)),
+    )
+}
 
 global MAX_LEN: u32 = 400; // covers every field at its maximum length
 global HEADER_LEN: u32 = 26; // 2D-Doc v04 header
@@ -173,7 +193,7 @@ fn main(
     // 1. The DGFiP signed this exact message.
     let digest = sha256::sha256_var(msg, msg_len);
     assert(
-        std::ecdsa_secp256r1::verify_signature(pubkey_x, pubkey_y, signature, digest),
+        verify_p256(pubkey_x, pubkey_y, signature, digest),
         "invalid 2D-Doc signature",
     );
 

@@ -1,28 +1,12 @@
-import { Barretenberg } from '@aztec/bb.js';
 import { parse, verify, AMOUNT_FIELDS, AMOUNT_FIELD_ORDER, FISCAL_FIELDS, TwoDDocError } from './lib/twoddoc.js';
-import { prove, verifyBundle, setApiFactory, getApi, fromBase64 } from './lib/proof.js';
+import { prove, verifyBundle, warmUp, fromBase64, ENGINE, VERIFIER_KEY_SHA256 } from './lib/proof.js';
 import { decodeFile, startCamera, decodeProofImage } from './scan.js';
 import { renderCard } from './card.js';
-import { decodeCompact, fromChunks } from './lib/compact.js';
+import { decodeCompact } from './lib/compact.js';
 import { euro, frDate, amountClaim, formatStamp } from './wording.js';
 import { localStamp } from './lib/timestamp.js';
-import circuit from './circuit/impotcible.json';
-import vkInfo from './circuit/vk.json';
 
 const $ = (id) => document.getElementById(id);
-const vk = fromBase64(vkInfo.vk);
-const SRS_POINTS = 2 ** 17;
-
-// Barretenberg with the CRS served next to the page: no third-party request.
-setApiFactory(async () => {
-  const api = await Barretenberg.new({ threads: navigator.hardwareConcurrency || 4, skipSrsInit: true });
-  const base = new URL('crs/', document.baseURI);
-  const [g1, g2] = await Promise.all(
-    ['g1_compressed.dat', 'g2.dat'].map(async (f) => new Uint8Array(await (await fetch(new URL(f, base))).arrayBuffer())),
-  );
-  await api.srsInitSrs({ pointsBuf: g1, numPoints: g1.length / 32, g2Point: g2 });
-  return api;
-});
 
 // ------------------------------------------------------------------ helpers
 
@@ -209,9 +193,9 @@ $('camera-stop').addEventListener('click', () => {
 // ------------------------------------------------------------------ prove
 
 const STEPS = {
-  witness: [10, 'Vérification du document dans le circuit…'],
-  init: [25, 'Chargement du moteur de preuve…'],
-  prove: [45, 'Calcul de la preuve à divulgation nulle de connaissance…'],
+  init: [10, 'Chargement du moteur de preuve…'],
+  witness: [30, 'Vérification du document dans le circuit…'],
+  prove: [50, 'Calcul de la preuve à divulgation nulle de connaissance…'],
 };
 
 $('prove-btn').addEventListener('click', async () => {
@@ -231,7 +215,6 @@ $('prove-btn').addEventListener('click', async () => {
   try {
     const bundle = await prove({
       stamp,
-      circuit,
       doc: state.doc,
       key: state.key,
       claims,
@@ -257,14 +240,9 @@ $('prove-btn').addEventListener('click', async () => {
 });
 
 const bundleJson = (b) => JSON.stringify(b);
-async function bundleToLink(bundle) {
-  const stream = new Blob([bundleJson(bundle)]).stream().pipeThrough(new CompressionStream('gzip'));
-  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  const b64 = btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return new URL('#preuve=' + b64, location.href.split('#')[0]).href;
-}
+// Links of the previous version (#preuve=…) carried the whole proof; current
+// proofs (about 450 KB) are too large for links, but old links still get a
+// clear answer.
 async function linkToBundle(b64) {
   const bytes = fromBase64(b64.replace(/-/g, '+').replace(/_/g, '/'));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -272,17 +250,16 @@ async function linkToBundle(b64) {
 }
 
 async function renderResult(bundle) {
-  const link = await bundleToLink(bundle);
   const el = $('result');
   el.hidden = false;
   el.className = 'result';
   el.innerHTML = `
-    <p class="status warn">Cette preuve repose sur la courbe BN254, considérée comme non sûre depuis le 6 décembre 2026 : ceux qui la vérifient ne devraient pas s'y fier. Une nouvelle version sera nécessaire.</p>
     ${claimsCard(bundle.claims, true)}
     <div class="share-image">
       <h3>Image à partager</h3>
-      <p class="hint">L'image contient la phrase et toute la preuve sous forme de QR codes. Publiez-la telle quelle :
-        on la vérifie en l'important dans l'onglet « Vérifier une preuve ».</p>
+      <p class="hint">L'image contient la phrase et toute la preuve, dans la bande grise du bas. Publiez-la telle quelle
+        (par exemple sur X, qui la conserve intacte) : on la vérifie en important l'image en taille réelle dans l'onglet
+        « Vérifier une preuve ». Une image recadrée, réduite ou retouchée n'est plus vérifiable.</p>
       <div class="card-preview"><span class="spinner"></span> Création de l'image…</div>
       <div class="actions">
         <button class="btn primary" id="dl-png" type="button" disabled>Télécharger l'image (.png)</button>
@@ -292,10 +269,9 @@ async function renderResult(bundle) {
     <h3>Autres formats</h3>
     <div class="actions">
       <button class="btn secondary" id="dl" type="button">Télécharger la preuve (.json)</button>
-      <button class="btn secondary" id="copy-link" type="button">Copier le lien de vérification</button>
       <button class="btn ghost" id="copy-json" type="button">Copier le JSON</button>
     </div>
-    <p class="hint">Le lien contient toute la preuve (${Math.round(link.length / 1024)} Ko) : n'importe qui peut la vérifier sans serveur.</p>`;
+    <p class="hint">Le fichier contient toute la preuve (${Math.round(bundle.proof.length / 1024)} Ko) : n'importe qui peut la vérifier sans serveur.</p>`;
   $('dl').addEventListener('click', () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 1)], { type: 'application/json' }));
@@ -310,7 +286,6 @@ async function renderResult(bundle) {
       e.target.textContent = 'Copié ✓';
       setTimeout(() => (e.target.textContent = old), 1500);
     });
-  copy('copy-link', link);
   copy('copy-json', bundleJson(bundle));
   renderShareImage(bundle);
 }
@@ -370,13 +345,13 @@ async function runVerification(bundle) {
   out.innerHTML = '<p class="status"><span class="spinner"></span> Vérification en cours…</p>';
   let res;
   try {
-    res = await verifyBundle(bundle, { vk });
+    res = await verifyBundle(bundle);
   } catch (e) {
     console.error(e);
     res = { ok: false, errors: ['Vérification impossible : ' + (e.message || e)] };
   }
   out.innerHTML = res.ok
-    ? `<p class="status warn"><b>Preuve mathématiquement valide, mais non fiable.</b> Elle repose sur la courbe BN254, considérée comme non sûre : elle a pu être falsifiée.</p>${claimsCard(res.claims, true)}
+    ? `<p class="status good"><b>✓ Preuve valide.</b></p>${claimsCard(res.claims, true)}
        <p class="hint">Une preuve valide atteste qu'un avis d'impôt remplit la condition. Elle n'établit pas que la personne qui vous la présente est le contribuable.</p>`
     : `<p class="status bad"><b>✗ Preuve invalide.</b></p><ul class="errors">${res.errors.map((e) => `<li>${escapeHtml(e)}</li>`).join('')}</ul>`;
 }
@@ -404,18 +379,9 @@ async function verifyFile(f) {
 
 async function verifyImage(f) {
   const out = $('verify-result');
-  out.innerHTML = '<p class="status"><span class="spinner"></span> Lecture des QR codes de l’image…</p>';
+  out.innerHTML = '<p class="status"><span class="spinner"></span> Lecture de la preuve contenue dans l’image…</p>';
   try {
-    const res = await decodeProofImage(f, fromChunks);
-    if (!res.bytes) {
-      out.innerHTML = `<p class="status bad">${
-        res.count
-          ? `Seuls ${res.found} QR codes sur ${res.count} ont pu être lus. Utilisez l’image d’origine, ou une version moins réduite.`
-          : 'Aucun QR code de preuve impotcible trouvé dans cette image.'
-      }</p>`;
-      return;
-    }
-    const bundle = await decodeCompact(res.bytes);
+    const bundle = decodeCompact(await decodeProofImage(f));
     $('verify-text').value = JSON.stringify(bundle);
     runVerification(bundle);
   } catch (e) {
@@ -442,9 +408,9 @@ async function loadProofFromLink(b64) {
 
 // ------------------------------------------------------------------ init
 
-$('vk-info').textContent = `Circuit Noir ${circuit.noir_version.split('+')[0]} · empreinte de la clé de vérification (SHA-256) : ${vkInfo.sha256}`;
+$('vk-info').textContent = `Système de preuve ${ENGINE} · empreinte de la clé de vérification (SHA-256) : ${VERIFIER_KEY_SHA256}`;
 updateFieldNote();
 updateProveButton();
 route();
-// Warm up the prover in the background once the page is idle.
-(window.requestIdleCallback || setTimeout)(() => getApi().catch((e) => console.warn('Barretenberg', e)));
+// Start the proof engine in the background once the page is idle.
+(window.requestIdleCallback || setTimeout)(() => warmUp());

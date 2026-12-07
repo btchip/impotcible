@@ -1,8 +1,10 @@
-// DataMatrix acquisition: image files, PDF tax notices, and the camera.
-// Everything is decoded locally with zxing-cpp compiled to WebAssembly.
+// DataMatrix acquisition (image files, PDF tax notices, the camera) with
+// zxing-cpp compiled to WebAssembly, and reading of shared proof images.
+// Everything is decoded locally.
 
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import zxingWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
+import { bandFromImage, decodeBand } from './lib/band.js';
 
 prepareZXingModule({
   overrides: { locateFile: (path, prefix) => (path.endsWith('.wasm') ? zxingWasmUrl : prefix + path) },
@@ -193,31 +195,33 @@ export async function startCamera(video, onFound, onError) {
 }
 
 /**
- * Read all QR codes of a shared proof image and reassemble the proof.
- * Social networks shrink and recompress images, so codes missed at one
- * scale are looked for at others until the set is complete.
- * Returns the result of fromChunks: { bytes } or { found, count }.
+ * Read the proof carried by a shared image's data band (lib/band.js).
+ * Returns the compact proof bytes; throws with a French message otherwise.
  */
-export async function decodeProofImage(file, fromChunks) {
-  const bitmap = await createImageBitmap(file);
-  const payloads = [];
-  let last = { found: 0, count: 0 };
+export async function decodeProofImage(file) {
+  // No colour conversion: the band's grey levels must come back as drawn.
+  const bitmap = await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   try {
-    const size = Math.max(bitmap.width, bitmap.height);
-    const scales = [1, 1.5, 2, 0.75, 2.5].filter((s) => size * s <= 6000);
-    for (const scale of scales) {
-      for (const binarizer of ['LocalAverage', 'GlobalHistogram']) {
-        const img = canvasFrom(bitmap, scale, scale > 1 ? 'none' : 'high');
-        const results = await readBarcodes(img, {
-          formats: ['QRCode'], tryHarder: true, tryRotate: false, tryInvert: false, maxNumberOfSymbols: 64, binarizer,
-        });
-        payloads.push(...results.filter((r) => r.isValid).map((r) => r.bytes));
-        last = await fromChunks(payloads);
-        if (last.bytes) return last;
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bitmap, 0, 0);
+    const image = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+    try {
+      const { grey, rows } = bandFromImage(image);
+      return (await decodeBand(grey, rows)).payload;
+    } catch (e) {
+      if (await hasOldProofQrCodes(image)) {
+        throw new Error('cette image provient d’une ancienne version d’impotcible (QR codes, courbe BN254 considérée comme non sûre) ; la preuve doit être régénérée');
       }
+      throw e;
     }
   } finally {
     bitmap.close();
   }
-  return last;
+}
+
+/** Images of the previous version carried the proof in QR codes ("IP" chunks). */
+async function hasOldProofQrCodes(image) {
+  const results = await readBarcodes(image, { formats: ['QRCode'], tryHarder: false, maxNumberOfSymbols: 8 });
+  return results.some((r) => r.isValid && r.bytes.length > 9 && r.bytes[0] === 0x49 && r.bytes[1] === 0x50);
 }

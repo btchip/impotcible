@@ -1,27 +1,18 @@
-// Proof generation and verification (Noir + Barretenberg UltraHonk).
-// Isomorphic: the app and the Node tests share this module.
+// Proof generation and verification with ProveKit (Spartan + WHIR): a
+// hash-based proof system, no elliptic curve and no trusted setup. The work
+// runs in a worker (provekit.worker.js); this module builds the inputs and
+// checks every displayed claim against the public inputs the proof commits to.
 
-import { Noir } from '@noir-lang/noir_js';
-import { Barretenberg, UltraHonkBackend, UltraHonkVerifierBackend } from '@aztec/bb.js';
 import { circuitInputs, publicInputs, flattenPublicInputs, NUM_PUBLIC_INPUTS } from './inputs.js';
 import { findKey, hexDaysToDate } from './twoddoc.js';
+import keyInfo from '../../public/provekit/keys.json';
 
 export const FORMAT = 'impotcible-preuve';
-// v2: the creation time is a public input of the circuit (v1 proofs used
-// another circuit and no longer verify).
-export const FORMAT_VERSION = 2;
-
-let apiPromise = null;
-let apiFactory = (options) => Barretenberg.new(options);
-/** Replace how the Barretenberg instance is created (e.g. to load a self-hosted CRS). */
-export function setApiFactory(factory) {
-  apiFactory = factory;
-}
-/** One Barretenberg instance per page, created on first use. */
-export function getApi(options = {}) {
-  if (!apiPromise) apiPromise = apiFactory(options);
-  return apiPromise;
-}
+// v3: ProveKit proofs. v1 and v2 were UltraHonk proofs over BN254, a curve
+// considered insecure since December 2026: they are no longer accepted.
+export const FORMAT_VERSION = 3;
+export const ENGINE = 'ProveKit (Spartan + WHIR, SHA-256)';
+export const VERIFIER_KEY_SHA256 = keyInfo['impotcible.pkv'].sha256;
 
 const toBase64 = (bytes) => {
   let s = '';
@@ -31,25 +22,63 @@ const toBase64 = (bytes) => {
 const fromBase64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const fieldHex = (n) => '0x' + BigInt(n).toString(16).padStart(64, '0');
 
+// ------------------------------------------------------------------ worker
+
+let worker = null;
+let nextId = 0;
+const pending = new Map();
+
+function keys() {
+  const base = new URL('provekit/', globalThis.document?.baseURI ?? location.href);
+  const entry = (f) => ({ url: new URL(f, base).href, sha256: keyInfo[f].sha256 });
+  return { pkp: entry('impotcible.pkp'), pkv: entry('impotcible.pkv') };
+}
+
+function call(op, args, onStep = () => {}, transfer = []) {
+  // ProveKit's WebAssembly uses shared memory, only available when the page
+  // is cross-origin isolated (COOP/COEP headers, or public/coi-sw.js).
+  if (!globalThis.crossOriginIsolated) {
+    return Promise.reject(
+      new Error('Ce navigateur n’a pas pu isoler la page (en-têtes COOP/COEP ou service worker), ce que le moteur de preuve exige. Essayez un navigateur récent, hors navigation privée.'),
+    );
+  }
+  if (!worker) {
+    worker = new Worker(new URL('./provekit.worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }) => {
+      const p = pending.get(data.id);
+      if (!p) return;
+      if (data.step) return p.onStep(data.step);
+      pending.delete(data.id);
+      data.error ? p.reject(new Error(data.error)) : p.resolve(data.result);
+    };
+    worker.onerror = (e) => {
+      for (const p of pending.values()) p.reject(new Error(e.message || 'erreur du moteur de preuve'));
+      pending.clear();
+      worker = null;
+    };
+  }
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject, onStep });
+    worker.postMessage({ id, op, threads: navigator.hardwareConcurrency || 4, keys: keys(), ...args }, transfer);
+  });
+}
+
+// ------------------------------------------------------------------ prove
+
 /**
  * Prove a claim about a verified 2D-Doc.
  * claims: { statement, field: '41' | '4V' | ..., threshold, domain }
  * stamp: { createdAt, timeZone } from localStamp(), taken when the proof is
  * requested. It comes from the prover's clock, so the prover can pick any
  * time, but it is a public input: nobody can change it afterwards.
- * onStep(label) is called before each slow step.
+ * onStep(label) is called before each slow step: 'init', 'witness', 'prove'.
  */
-export async function prove({ circuit, doc, key, claims, stamp, onStep = () => {}, bbOptions }) {
+export async function prove({ doc, key, claims, stamp, onStep = () => {} }) {
   if (!stamp) throw new Error('date de création manquante');
   const inputs = await circuitInputs(doc, key, { ...claims, ...stamp });
-  onStep('witness');
-  const noir = new Noir(circuit);
-  const { witness, returnValue } = await noir.execute(inputs);
   onStep('init');
-  const api = await getApi(bbOptions);
-  const backend = new UltraHonkBackend(circuit.bytecode, api);
-  onStep('prove');
-  const { proof, publicInputs: pis } = await backend.generateProof(witness);
+  const { proof, returnValue } = await call('prove', { inputs }, onStep);
   const [year, sigDays, identifier] = returnValue.map((v) => BigInt(v));
   return {
     format: FORMAT,
@@ -67,66 +96,74 @@ export async function prove({ circuit, doc, key, claims, stamp, onStep = () => {
       createdAt: stamp.createdAt,
       timeZone: stamp.timeZone,
     },
-    publicInputs: pis.map(fieldHex),
     proof: toBase64(proof),
   };
 }
 
+// ------------------------------------------------------------------ verify
+
 /**
- * Check a proof bundle. Every claim shown to the user is recomputed from the
- * proof's public inputs; the cryptographic check uses the shipped
- * verification key. Returns { ok, errors[], claims }.
+ * Check a proof bundle: the proof must verify with the shipped verifier key,
+ * and every claim shown to the user must match the public inputs it commits
+ * to. Returns { ok, errors[], claims }.
  */
-export async function verifyBundle(bundle, { vk, bbOptions } = {}) {
-  const errors = [];
+export async function verifyBundle(bundle) {
   if (bundle?.format === FORMAT && bundle.version < FORMAT_VERSION) {
-    return { ok: false, errors: ['Cette preuve a été produite par une ancienne version d’impotcible et ne peut plus être vérifiée : il faut la régénérer.'] };
+    return {
+      ok: false,
+      errors: [
+        'Cette preuve a été produite par une ancienne version d’impotcible, fondée sur la courbe BN254, considérée comme non sûre depuis le 6 décembre 2026. Elle n’est plus acceptée : il faut la régénérer.',
+      ],
+    };
   }
-  if (bundle?.format !== FORMAT || bundle.version !== FORMAT_VERSION) {
+  if (bundle?.format !== FORMAT || bundle.version !== FORMAT_VERSION || typeof bundle.proof !== 'string') {
     return { ok: false, errors: ["Ce fichier n'est pas une preuve impotcible (format ou version inconnus)."] };
   }
-  const c = bundle.claims;
+  const c = bundle.claims || {};
+  const errors = [];
   const key = findKey(c.ca, c.cert);
-  if (!key) errors.push(`Le certificat ${c.ca}/${c.cert} n'est pas un certificat DGFiP de la liste de confiance.`);
-  const pis = bundle.publicInputs.map((h) => BigInt(h));
-  if (pis.length !== NUM_PUBLIC_INPUTS + 3) errors.push('Nombre d’entrées publiques inattendu.');
-  if (key && errors.length === 0) {
-    let expected;
-    try {
-      expected = flattenPublicInputs(await publicInputs({ key, ...c }));
-    } catch {
-      return { ok: false, errors: ['Revendications illisibles (champ, seuil, date de création…).'], claims: c };
-    }
-    if (expected.some((v, i) => v !== pis[i])) {
-      errors.push('Les revendications affichées (phrase, champ, seuil, domaine, date de création ou clé) ne correspondent pas à la preuve.');
-    }
-    const [year, sigDays, identifier] = pis.slice(NUM_PUBLIC_INPUTS);
-    if (Number(year) !== c.year) errors.push("L'année annoncée ne correspond pas à la preuve.");
-    const sigDate = hexDaysToDate(sigDays.toString(16).padStart(4, '0'));
-    if (sigDate !== c.signatureDate) errors.push('La date de signature annoncée ne correspond pas à la preuve.');
-    if (sigDate && (sigDate < key.notBefore || sigDate > key.notAfter)) {
-      errors.push(`Le 2D-Doc a été signé (${sigDate}) hors de la période de validité du certificat ${c.ca}/${c.cert}.`);
-    }
-    const expectedId = c.domain ? c.identifier && BigInt(c.identifier) : 0n;
-    if (c.domain ? expectedId !== identifier : identifier !== 0n) {
-      errors.push("L'identifiant anonyme annoncé ne correspond pas à la preuve.");
-    }
-  }
-  if (errors.length) return { ok: false, errors, claims: c };
-
-  const api = await getApi(bbOptions);
-  let valid = false;
+  if (!key) return { ok: false, errors: [`Le certificat ${c.ca}/${c.cert} n'est pas un certificat DGFiP de la liste de confiance.`], claims: c };
+  let expected;
   try {
-    valid = await new UltraHonkVerifierBackend(api).verifyProof({
-      proof: fromBase64(bundle.proof),
-      publicInputs: bundle.publicInputs,
-      verificationKey: vk,
-    });
-  } catch (e) {
-    errors.push(`Preuve mal formée : ${e.message || e}`);
+    expected = flattenPublicInputs(await publicInputs({ key, ...c }));
+  } catch {
+    return { ok: false, errors: ['Revendications illisibles (champ, seuil, date de création…).'], claims: c };
   }
-  if (!valid && !errors.length) errors.push('La preuve cryptographique est invalide.');
-  return { ok: valid && !errors.length, errors, claims: c };
+  let proof;
+  try {
+    proof = fromBase64(bundle.proof);
+  } catch {
+    return { ok: false, errors: ['Preuve mal formée.'], claims: c };
+  }
+
+  const res = await call('verify', { proof }, undefined, [proof.buffer]);
+  if (!res.valid) return { ok: false, errors: ['La preuve cryptographique est invalide.'], claims: c, detail: res.reason };
+  const pis = res.publicInputs.map((v) => BigInt(v));
+  if (pis.length !== NUM_PUBLIC_INPUTS + 3) return { ok: false, errors: ['Nombre d’entrées publiques inattendu.'], claims: c };
+
+  if (expected.some((v, i) => v !== pis[i])) {
+    errors.push('Les revendications affichées (phrase, champ, seuil, domaine, date de création ou clé) ne correspondent pas à la preuve.');
+  }
+  const [year, sigDays, identifier] = pis.slice(NUM_PUBLIC_INPUTS);
+  if (Number(year) !== c.year) errors.push("L'année annoncée ne correspond pas à la preuve.");
+  const sigDate = hexDaysToDate(sigDays.toString(16).padStart(4, '0'));
+  if (sigDate !== c.signatureDate) errors.push('La date de signature annoncée ne correspond pas à la preuve.');
+  if (sigDate && (sigDate < key.notBefore || sigDate > key.notAfter)) {
+    errors.push(`Le 2D-Doc a été signé (${sigDate}) hors de la période de validité du certificat ${c.ca}/${c.cert}.`);
+  }
+  let expectedId = null;
+  try {
+    expectedId = c.domain ? BigInt(c.identifier) : 0n;
+  } catch {}
+  if (c.domain ? expectedId !== identifier : identifier !== 0n) {
+    errors.push("L'identifiant anonyme annoncé ne correspond pas à la preuve.");
+  }
+  return { ok: !errors.length, errors, claims: c };
+}
+
+/** Start the engine early (loads the WASM module and its threads). */
+export function warmUp() {
+  return call('warmup', {}).catch(() => {});
 }
 
 export { toBase64, fromBase64 };

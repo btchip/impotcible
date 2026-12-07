@@ -1,0 +1,83 @@
+diff --git a/provekit/common/src/whir_r1cs.rs b/provekit/common/src/whir_r1cs.rs
+index 60975a9..ec4dc6a 100644
+--- a/provekit/common/src/whir_r1cs.rs
++++ b/provekit/common/src/whir_r1cs.rs
+@@ -76,10 +76,12 @@ const ZOOK_RATE_SCHEDULE: RateSchedule = RateSchedule::Adaptive {
+ const WHIR_SECURITY_BITS: u32 = 128;
+ 
+ /// Per-slot proof-of-work budget for both commitments, in bits.
+-const WHIR_POW_BITS: u32 = 10;
++// impotcible: 16 PoW bits and rate 1/16 for smaller proofs (324 KB instead of
++// 446 KB for its circuit) at the same 128-bit target.
++const WHIR_POW_BITS: u32 = 16;
+ 
+ /// Starting log inverse rate shared by both commitments.
+-const WHIR_STARTING_LOG_INV_RATE: u32 = 2;
++const WHIR_STARTING_LOG_INV_RATE: u32 = 4;
+ 
+ /// WHIR witness-domain floor: prover work is flat at or below `2^13` variables,
+ /// so smaller commitments are padded up to this many variables.
+@@ -99,16 +101,16 @@ const MIN_SUMCHECK_NUM_VARIABLES: usize = 1;
+ 
+ /// Shared WHIR security profile for ProveKit commitments.
+ ///
+-/// Uses 128-bit security under the Johnson bound, rate 2, folding factor 3,
+-/// and 10 proof-of-work bits.
++/// Uses 128-bit security under the Johnson bound, folding factor 3, and the
++/// rate and proof-of-work bits above.
+ pub fn whir_protocol_params(hash_id: EngineId, batch_size: usize) -> ProtocolParameters {
+     ProtocolParameters {
+         decoding_regime: whir::protocols::params::DecodingRegime::Johnson,
+         security_level: 128,
+-        pow_bits: 10,
++        pow_bits: WHIR_POW_BITS as usize,
+         initial_folding_factor: WHIR_INITIAL_FOLDING_FACTOR,
+         folding_factor: WHIR_FOLDING_FACTOR,
+-        starting_log_inv_rate: 2,
++        starting_log_inv_rate: WHIR_STARTING_LOG_INV_RATE as usize,
+         batch_size,
+         hash_id,
+     }
+diff --git a/tooling/provekit-wasm/src/prover.rs b/tooling/provekit-wasm/src/prover.rs
+index bb87f3d..20166d8 100644
+--- a/tooling/provekit-wasm/src/prover.rs
++++ b/tooling/provekit-wasm/src/prover.rs
+@@ -49,6 +49,15 @@ impl Prover {
+             .map_err(|err| JsError::new(&format!("Failed to serialize proof to JSON: {err}")))
+     }
+ 
++    /// Proof in compact binary form (postcard), for `Verifier.verifyCompact`.
++    #[wasm_bindgen(js_name = proveCompact)]
++    pub fn prove_compact(&mut self, witness_map: JsValue) -> Result<Box<[u8]>, JsError> {
++        let proof = self.prove_inner(witness_map)?;
++        postcard::to_allocvec(&proof)
++            .map(|bytes| bytes.into_boxed_slice())
++            .map_err(|err| JsError::new(&format!("Failed to serialize proof: {err}")))
++    }
++
+     #[wasm_bindgen(js_name = proveJs)]
+     pub fn prove_js(&mut self, witness_map: JsValue) -> Result<JsValue, JsError> {
+         let proof = self.prove_inner(witness_map)?;
+diff --git a/tooling/provekit-wasm/src/verifier.rs b/tooling/provekit-wasm/src/verifier.rs
+index b9945e7..e621607 100644
+--- a/tooling/provekit-wasm/src/verifier.rs
++++ b/tooling/provekit-wasm/src/verifier.rs
+@@ -36,6 +36,18 @@ impl Verifier {
+         self.verify_proof(&proof)
+     }
+ 
++    /// Verifies a proof in compact binary form (from `Prover.proveCompact`) and
++    /// returns the public inputs it commits to, as a JSON array of hex strings
++    /// (compressed arkworks encoding: little-endian field elements).
++    #[wasm_bindgen(js_name = verifyCompact)]
++    pub fn verify_compact(&self, proof_bytes: &[u8]) -> Result<String, JsError> {
++        let proof: ProvekitProof<Bn254Field> = postcard::from_bytes(proof_bytes)
++            .map_err(|err| JsError::new(&format!("Failed to parse proof: {err}")))?;
++        self.verify_proof(&proof)?;
++        serde_json::to_string(&proof.public_inputs)
++            .map_err(|err| JsError::new(&format!("Failed to serialize public inputs: {err}")))
++    }
++
+     /// Verifies a proof provided as a JavaScript object. The verifier is
+     /// **not** consumed.
+     #[wasm_bindgen(js_name = verifyJs)]

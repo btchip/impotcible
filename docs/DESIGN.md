@@ -64,13 +64,13 @@ renders the page as a fallback for scanned or image-based PDFs.
  │                                                    │                      │
  │                       Noir circuit (ACVM witness) ◄┘                      │
  │                                  │                                        │
- │                Barretenberg UltraHonk prover (bb.js, WASM, multithreaded) │
+ │             ProveKit prover (Spartan + WHIR, WASM, worker, multithreaded) │
  │                                  │                                        │
- │                     proof bundle (JSON, ~20 KB) ─► file / link #preuve=…  │
+ │        proof bundle (~350 KB) ─► JSON file / PNG image with a data band   │
  └───────────────────────────────────────────────────────────────────────────┘
  Verifier: same page, "Vérifier" tab. It recomputes the public inputs from the
  displayed claims, checks the key against the embedded DGFiP list, and runs
- the UltraHonk verifier with the shipped verification key.
+ the ProveKit verifier with the shipped verifier key.
 ```
 
 ### The circuit (`circuits/impotcible/src/main.nr`)
@@ -98,65 +98,96 @@ Constraints:
 5. `nullifier = Poseidon2(fiscal_number_of_declarant_1, domain_hash)` when a
    domain is given, else 0.
 
-Text is bound as `SHA-256(UTF-8 text)` truncated to 31 bytes, a BN254 field
-element. The verifier recomputes it, so editing the sentence invalidates the
+Text is bound as `SHA-256(UTF-8 text)` truncated to 31 bytes, a field
+element (Noir's native field, the BN254 scalar field, used by ProveKit only
+as a prime field: no curve operation is involved). The verifier recomputes it, so editing the sentence invalidates the
 proof.
 
 The verifier checks outside the circuit: the key is in the DGFiP list for the
 claimed `ca/cert`, the signature date falls in that certificate's validity
 period, and every displayed claim matches the public inputs.
 
+## Proof system
+
+Since 7 December 2026 proofs use **ProveKit** (Spartan over R1CS, WHIR
+polynomial commitments, SHA-256 Merkle hashing), whose security rests only
+on hash functions. It replaced Barretenberg UltraHonk, whose commitments rely
+on the BN254 curve, after the Ethereum Foundation warning that BN254 should be
+treated as insecure (https://blog.ethereum.org/2026/12/06/bn254-security-warning).
+Earlier proofs (bundle versions 1–2, image QR codes) are refused with a
+message asking to regenerate them.
+
+* Build: `tools/provekit/build.sh` (pinned ProveKit revision plus
+  `tools/provekit/impotcible.patch`) produces the WASM module
+  (`web/src/provekit/`) and the keys (`web/public/provekit/`, with their
+  SHA-256 in `keys.json`, checked by the worker before use).
+* Parameters: 128-bit security, rate 1/16, 16 proof-of-work bits, instead
+  of ProveKit's 1/4 and 10: proofs shrink from 446 KB to about 330 KB for
+  0.7 s more native proving. See `circuits/impotcible/README.md`.
+* The proof embeds its public inputs. The verifier recomputes them from the
+  displayed claims and the DGFiP key list and requires all 73 (70 inputs and
+  3 outputs) to match, so a proof cannot be reused with other claims.
+* The prover and verifier run in a module worker (`provekit.worker.js`):
+  ProveKit's thread pool blocks with `Atomics.wait`, which the main thread
+  may not do.
+* Key preparation is not byte-reproducible, but keys from different runs are
+  interchangeable (checked: a proof made with one run's prover key verifies
+  with another run's verifier key).
+
 ## Feasibility: measured
 
 | | |
 |---|---|
-| Circuit size | 161,290 gates (UltraHonk, 2^18 tier; with a 192-byte message it was 103k / 2^17, but that does not fit the 2025+ format with a long address or two declarants) |
-| Proving, Node (bb.js) | 2.8–3.5 s |
-| Proving, headless Chromium, WASM multithreaded | **8–10 s** |
-| Verification in browser | ~3 s, including loading the WASM |
-| Proof | 14.6 KB (link ≈ 17 KB) |
-| Static assets | ~17 MB uncompressed: bb.js ×2 (threads / no threads), ACVM, zxing, pdf.js, CRS 8 MB |
+| Circuit size | 304,050 R1CS constraints (P-256 signature checked with noir-ecdsa) |
+| Proving, headless Chromium, 8 threads | 7.5–9.5 s, from clicking to the proof |
+| Verification in browser | 0.4–0.5 s once loaded, 1.6 s for an image including decoding |
+| Proof | 347–350 KB (postcard encoding), incompressible |
+| Static assets | ~18 MB uncompressed: ProveKit WASM 5.4 MB (1.2 MB gzip), prover key 2.6 MB, verifier key 3.9 MB, ACVM 3 MB, zxing, pdf.js |
 
-Network: only the page's own origin is contacted. The proving CRS (first 2^18
-points of the Aztec ceremony, `web/public/crs/`) is served with the page
-instead of the Aztec CDN.
+Network: only the page's own origin is contacted.
 
-Multithreading needs cross-origin isolation (`COOP: same-origin`,
-`COEP: require-corp`). Without it bb.js runs single-threaded, which is
-several times slower but still works.
+ProveKit's WASM uses shared memory (threads), so the page must be
+cross-origin isolated (`COOP: same-origin`, `COEP: require-corp`); there is
+no single-threaded fallback. Where the host cannot send those headers, a
+service worker (`web/public/coi-sw.js`) adds them; if that is impossible too
+(service workers disabled), the page says so instead of proving.
 
 ## Sharing as an image
 
-The "Image à partager" is a PNG (2400 px wide) showing the logo, the
-sentence and the verified claim, plus the whole proof as QR codes. The site
-reads those codes back when the image is imported in the "Vérifier" tab.
+A 330 KB proof does not fit in QR codes (at most 2,953 bytes each). The
+"Image à partager" is a PNG 2048 px wide: on top, the logo, the sentence and
+the verified claim; below, the whole proof in a **data band** of grey cells.
+The site reads the band back when the image is imported in the "Vérifier"
+tab.
 
-* Compact form (`web/src/lib/compact.js`): claims, the three circuit outputs
-  and the 14.6 KB proof, 14.7 KB in all. The 71 public inputs are omitted:
-  they are recomputed from the claims and the DGFiP key list, then checked
-  by the normal verification.
-* One proof cannot fit in "a couple" of QR codes: a QR code holds at most
-  2,953 bytes (version 40, ECC L). The compact form is split evenly over
-  **6 codes**. Each starts with a 9-byte header (magic, version, 4-byte set
-  id = SHA-256 prefix of the data, index, count), so the codes can be read
-  in any order and a missing one is reported.
-* Layout: 2 codes per row. In tests, the image still verifies after
-  downscaling to 600 px wide with JPEG compression (q70), and at 1080 px
-  with q50, which is harsher than what the main social networks apply. With
-  3 per row the image is less tall but fails below about 1000 px. The
-  drawback is the tall format (about 1:1.9), which feeds limited to 4:5,
-  such as Instagram, will crop.
+* Compact form (`web/src/lib/compact.js`, version 4): claims plus the proof,
+  about 348 KB. The public inputs are recomputed from the claims.
+* Band (`web/src/lib/band.js`): one cell per pixel, 2 bits per cell (grey
+  levels 0, 85, 170, 255), 2016 cells per row starting at x = 16 and y = 960,
+  so about 760 rows and an image about 2048 × 1770. Container: `IPB` magic,
+  version, length, SHA-256 prefix. Error correction: Reed–Solomon (255, 223)
+  over GF(256), codewords interleaved across the whole band, so each block
+  corrects 16 wrong bytes and a damaged area is spread over many blocks.
+* Tested on X (December 2026, 14 uploads from the desktop site and Android
+  app): X keeps a PNG pixel-identical if it has at most 256 colours or if it
+  is smaller than X's own JPEG (quality 85, 4:2:0) of it; otherwise it
+  converts to JPEG. Images are served up to 2048 px (4096 px originals are
+  kept too). The card is kept as an identical PNG; it also decodes without
+  error after a JPEG conversion at quality 85, which the end-to-end test
+  checks. An invisible (LSB) encoding was tried and fails: the PNG becomes
+  large, X converts it to JPEG and the hidden bits are lost.
+* The image must not be resized: reading needs exactly 2048 px of width, and
+  a resized image is refused with an explicit message.
 * Each proof carries its **creation timestamp**, taken when "Générer la
   preuve" is clicked: the creator's local wall time with UTC offset and IANA
   zone, e.g. `"createdAt": "2026-12-06T13:39:46+01:00", "timeZone":
-  "Europe/Paris"` in the claims (Unix seconds, offset and zone name in the QR
-  form, compact format v3). It is a **public input**: the creator can choose
-  any time by setting their clock, but once the proof exists nobody can
-  change the time, the offset or the zone. Every display (result card,
-  verification, image) shows that wall time and zone, whatever the viewer's
-  own time zone.
+  "Europe/Paris"` in the claims (Unix seconds, offset and zone name in the
+  compact form). It is a **public input**: the creator can choose any time
+  by setting their clock, but once the proof exists nobody can change the
+  time, the offset or the zone. Every display (result card, verification,
+  image) shows that wall time and zone, whatever the viewer's own time zone.
 * The text drawn on the image is for people only. The verifier shows the
-  claims decoded from the QR codes, so editing the text in an image editor
+  claims decoded from the band, so editing the text in an image editor
   changes nothing.
 
 ## Privacy and security notes

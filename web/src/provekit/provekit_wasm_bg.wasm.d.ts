@@ -1,0 +1,30 @@
+/* tslint:disable */
+/* eslint-disable */
+export const __wbg_prover_free: (a: number, b: number) => void;
+export const __wbg_verifier_free: (a: number, b: number) => void;
+export const prover_getCircuit: (a: number) => [number, number, number, number];
+export const prover_getNumConstraints: (a: number) => [number, number, number];
+export const prover_getNumWitnesses: (a: number) => [number, number, number];
+export const prover_new: (a: number, b: number) => [number, number, number];
+export const prover_proveBytes: (a: number, b: number) => [number, number, number, number];
+export const prover_proveCompact: (a: number, b: number) => [number, number, number, number];
+export const prover_proveJs: (a: number, b: number) => [number, number, number];
+export const verifier_new: (a: number, b: number) => [number, number, number];
+export const verifier_verifyBytes: (a: number, b: number, c: number) => [number, number];
+export const verifier_verifyCompact: (a: number, b: number, c: number) => [number, number, number, number];
+export const verifier_verifyJs: (a: number, b: number) => [number, number];
+export const initPanicHook: () => void;
+export const __wbg_wbg_rayon_poolbuilder_free: (a: number, b: number) => void;
+export const initThreadPool: (a: number) => number;
+export const wbg_rayon_poolbuilder_build: (a: number) => void;
+export const wbg_rayon_poolbuilder_numThreads: (a: number) => number;
+export const wbg_rayon_poolbuilder_receiver: (a: number) => number;
+export const wbg_rayon_start_worker: (a: number) => void;
+export const wasm_bindgen_e418b0ab8f5ccf1___convert__closures_____invoke___js_sys_6039346729cc80eb___Function_fn_wasm_bindgen_e418b0ab8f5ccf1___JsValue_____wasm_bindgen_e418b0ab8f5ccf1___sys__Undefined___js_sys_6039346729cc80eb___Function_fn_wasm_bindgen_e418b0ab8f5ccf1___JsValue_____wasm_bindgen_e418b0ab8f5ccf1___sys__Undefined______: (a: number, b: number, c: number, d: number) => void;
+export const memory: WebAssembly.Memory;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __wbindgen_exn_store: (a: number) => void;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_thread_destroy: (a?: number, b?: number, c?: number) => void;
+export const __wbindgen_start: (a: number) => void;

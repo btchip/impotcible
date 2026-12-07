@@ -7,6 +7,7 @@
     <meta name="description" content="Associez une phrase à une preuve à divulgation nulle de connaissance tirée du 2D-Doc de votre avis d'impôt. Tout est calculé dans votre navigateur." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f3a5f'/%3E%3Cpath d='M9 17l5 5 9-11' stroke='%23fff' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/src/style.css" />
+    <script src="./coi.js"></script>
   </head>
   <body>
     <header class="site">
@@ -20,13 +21,12 @@
       </div>
     </header>
 
-    <div class="alert" role="alert">
+    <div class="notice">
       <div class="wrap">
-        <strong>Alerte de sécurité.</strong> Les preuves d'impotcible reposent sur la courbe elliptique BN254, que
-        l'Ethereum Foundation recommande de considérer comme non sûre depuis le 6 décembre 2026
-        (<a href="https://blog.ethereum.org/2026/12/06/bn254-security-warning" rel="noopener">annonce</a>).
-        Une preuve pourrait être falsifiée : <strong>une preuve valide ne doit pas être considérée comme fiable</strong>
-        tant que le système n'a pas été migré. Vos données fiscales ne sont pas concernées : elles ne quittent pas votre ordinateur.
+        Depuis le 7 décembre 2026, impotcible utilise un système de preuve fondé uniquement sur des fonctions de hachage.
+        Les preuves créées avant cette date reposaient sur la courbe BN254, considérée comme non sûre
+        (<a href="https://blog.ethereum.org/2026/12/06/bn254-security-warning" rel="noopener">annonce</a>) : elles ne sont
+        plus acceptées et doivent être régénérées.
       </div>
     </div>
 
@@ -118,7 +118,7 @@
       <section id="tab-verifier" class="tab" hidden>
         <div class="intro">
           <h1>Vérifier une preuve</h1>
-          <p>Importez l'image de la preuve (celle avec les QR codes) ou le fichier <code>.json</code>, ouvrez le lien reçu, ou collez le contenu de la preuve. La vérification se fait dans ce navigateur.</p>
+          <p>Importez l'image de la preuve, en taille réelle, ou le fichier <code>.json</code>, ou collez le contenu de la preuve. La vérification se fait dans ce navigateur.</p>
         </div>
         <div class="step">
           <div class="sources">
@@ -144,8 +144,9 @@
         </p>
         <h2>Ce que fait la preuve</h2>
         <p>
-          impotcible construit une <strong>preuve à divulgation nulle de connaissance</strong> (zk-SNARK UltraHonk, circuit écrit en
-          <a href="https://noir-lang.org" rel="noopener">Noir</a>) qui établit, sans les montrer, que :
+          impotcible construit une <strong>preuve à divulgation nulle de connaissance</strong> (circuit écrit en
+          <a href="https://noir-lang.org" rel="noopener">Noir</a>, prouvé avec
+          <a href="https://github.com/worldfnd/ProveKit" rel="noopener">ProveKit</a>) qui établit, sans les montrer, que :
         </p>
         <ul>
           <li>le contenu du 2D-Doc est signé par une clé DGFiP de la liste de confiance ANTS ;</li>
@@ -157,11 +158,23 @@
           La phrase, le seuil, le champ et le domaine font partie des <em>entrées publiques</em> de la preuve :
           les changer, même d'une virgule, la rend invalide.
         </p>
+        <p>
+          Le système de preuve (Spartan + WHIR) ne repose que sur une fonction de hachage (SHA-256) : ni courbe elliptique,
+          ni cérémonie de paramètres de confiance. Sa sécurité visée est de 128 bits, y compris face à un ordinateur
+          quantique. En contrepartie, une preuve pèse environ 330 Ko.
+        </p>
+        <h2>Partager une preuve</h2>
+        <p>
+          L'image à partager montre la phrase et la condition prouvée, et contient toute la preuve dans la bande grise du
+          bas : environ 1,5 million de points de 4 niveaux de gris, avec un code correcteur d'erreurs. Sur X, l'image est
+          conservée intacte ; la bande résiste aussi à une recompression JPEG modérée. Elle doit être importée en taille
+          réelle (2048 pixels de large) : une image recadrée, réduite ou retouchée n'est plus vérifiable.
+        </p>
         <h2>Ce qui reste privé</h2>
         <p>
           Le code 2D-Doc, le montant exact, le nom, le numéro fiscal et la référence de l'avis ne quittent jamais votre
-          navigateur. La page ne contacte aucun serveur pendant le calcul : le circuit, la clé de vérification et les
-          paramètres publics sont servis avec la page.
+          navigateur. La page ne contacte aucun serveur pendant le calcul : le moteur de preuve et ses clés sont servis
+          avec la page.
         </p>
         <p>La preuve révèle : la phrase, le seuil, le champ, l'année des revenus, la date de signature de l'avis et le certificat DGFiP utilisé (partagés par des millions d'avis).</p>
         <p>

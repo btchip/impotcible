@@ -2,9 +2,10 @@
 
 Prove, without revealing it, that your French tax notice (*avis d'impôt*)
 states an amount above a threshold, and bind that proof to a sentence. The
-proof is a zk-SNARK over the DGFiP-signed **2D-Doc** code, generated entirely
-in the browser (Noir + Barretenberg UltraHonk). Anyone can verify it from a
-link or a JSON file.
+proof is a zero-knowledge proof over the DGFiP-signed **2D-Doc** code,
+generated entirely in the browser (Noir + ProveKit, a hash-based proof
+system). Anyone can verify it from a JSON file or from the shareable image,
+which carries the whole proof in a data band.
 
 * [`docs/DESIGN.md`](docs/DESIGN.md): how it works, feasibility measurements,
   privacy and security notes.
@@ -18,7 +19,8 @@ link or a JSON file.
 | `tools/build_trust.py` | Builds the DGFiP key list from the ANTS TSL and CA bundles (`--refresh` re-downloads) |
 | `tools/prover_inputs.py` | Writes a `Prover.toml` from an image, for `nargo execute` |
 | `trust/` | Copies of the ANTS TSL and CA certificate bundles |
-| `circuits/impotcible/` | Noir circuit |
+| `circuits/impotcible/` | Noir circuit, measurements and review of the signature check |
+| `tools/provekit/` | ProveKit build script and patch (WASM module and keys for the site) |
 | `web/` | Website (French), Vite |
 
 ## Usage
@@ -29,22 +31,23 @@ python3 -m venv .venv && .venv/bin/pip install zxing-cpp pillow cryptography pyp
 .venv/bin/python tools/verify_samples.py              # sample report
 .venv/bin/python tools/build_trust.py --refresh       # refresh trusted DGFiP keys
 
-# Circuit (nargo 1.0.0)
-cd circuits/impotcible && nargo compile
-../../.venv/bin/python ../../tools/prover_inputs.py ../../samples/2024_1.png --statement "…" --threshold 30000
-nargo execute
+# Proof system: ProveKit CLI, WASM module and keys (Rust nightly, ~15 min the first time)
+tools/provekit/build.sh               # rerun after changing the circuit
 
 # Website
 cd web && npm install
-node scripts/build-circuit.mjs        # after recompiling the circuit: copies it and derives the VK
-node scripts/test-e2e.mjs ../samples/2022_1.png ../samples/2023_1.png ../samples/2024_1.png
+npx playwright install chromium        # for the end-to-end test
+node scripts/test-band.mjs             # data band and Reed–Solomon
+node scripts/test-e2e.mjs ../samples/2024_1.png ../samples/Avis_2026.pdf
 npm run dev                            # http://localhost:5173
 npm run build                          # static site in web/dist
 ```
 
 Deploy `web/dist` on any static host that sends
 `Cross-Origin-Opener-Policy: same-origin` and
-`Cross-Origin-Embedder-Policy: require-corp`. These enable multithreaded
-proving; without them proving still works, just more slowly.
+`Cross-Origin-Embedder-Policy: require-corp`: ProveKit's WebAssembly needs
+shared memory, which requires a cross-origin isolated page. On hosts that
+cannot send headers (GitHub Pages), `coi.js` installs a service worker
+(`coi-sw.js`) that adds them and reloads the page once.
 
 `samples/` contains real tax data and is git-ignored.
