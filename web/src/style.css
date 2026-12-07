@@ -124,6 +124,13 @@ footer.site .github:hover, footer.site .github:focus-visible { color: var(--ink)
 
 .result h3 { font-size: 1rem; margin: 22px 0 4px; }
 .share-image { margin-top: 18px; }
+.post { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; background: var(--card); max-width: 560px; }
+.post-text { margin: 0 0 10px; white-space: pre-line; font-size: 1.02rem; }
+.post .card-preview { margin: 0; padding: 0; border-radius: 12px; overflow: hidden; background: #f9fafb; }
+.post .card-preview img { max-height: none; box-shadow: none; }
+.btn.x { background: #000; color: #fff; padding: 11px 20px; border-radius: 99px; }
+.btn.x:hover:not(:disabled) { background: #272c30; }
+.btn.x:disabled { opacity: 0.45; cursor: not-allowed; }
 .card-preview { margin: 10px 0; border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #f9fafb; text-align: center; color: var(--muted); }
 .card-preview img { max-width: 100%; max-height: 520px; display: block; margin: 0 auto; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); }
 .unverified { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 99px; background: #fff4dc; color: #8a5a00; font-size: 0.78rem; vertical-align: 1px; cursor: help; }

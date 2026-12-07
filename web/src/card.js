@@ -113,7 +113,7 @@ export async function renderCard(bundle, siteLabel) {
   ctx.font = `italic 600 60px ${FONT}`;
   const statementLines = wrap(ctx, `« ${c.statement} »`, W - 2 * PAD, 3);
   const lines = [
-    [`✓ Avis d’impôt authentique (DGFiP) · revenus ${c.year}`, `500 40px ${FONT}`, C.good],
+    [`✓ Avis d’impôt ${Number(c.year) + 1} sur les revenus ${c.year} · authentique (DGFiP)`, `500 40px ${FONT}`, C.good],
     [amountClaimShort(c), `700 54px ${FONT}`, C.ink],
     [`Avis signé le ${frDate(c.signatureDate)} · certificat ${c.ca}/${c.cert}`, `400 38px ${FONT}`, C.muted],
     ...(c.domain ? [[`Identifiant anonyme pour ${c.domain} : ${c.identifier.slice(0, 18)}…`, `400 38px ${FONT}`, C.muted]] : []),

@@ -3,7 +3,7 @@ import { prove, verifyBundle, warmUp, ENGINE, VERIFIER_KEY_SHA256 } from './lib/
 import { decodeFile, startCamera, decodeProofImage } from './scan.js';
 import { renderCard } from './card.js';
 import { decodeCompact } from './lib/compact.js';
-import { euro, frDate, amountClaim, formatStamp } from './wording.js';
+import { euro, frDate, amountClaim, formatStamp, tweetText } from './wording.js';
 import { localStamp } from './lib/timestamp.js';
 
 const $ = (id) => document.getElementById(id);
@@ -243,15 +243,22 @@ async function renderResult(bundle) {
   el.innerHTML = `
     ${claimsCard(bundle.claims, true)}
     <div class="share-image">
-      <h3>Image à partager</h3>
-      <p class="hint">L'image contient la phrase et toute la preuve, dans la bande grise du bas. Publiez-la telle quelle
-        (par exemple sur X, qui la conserve intacte) : on la vérifie en important l'image en taille réelle dans l'onglet
-        « Vérifier une preuve ». Une image recadrée, réduite ou retouchée n'est plus vérifiable.</p>
-      <div class="card-preview"><span class="spinner"></span> Création de l'image…</div>
+      <h3>Publier la preuve</h3>
+      <div class="post">
+        <p class="post-text">${escapeHtml(tweetText(bundle.claims))}</p>
+        <div class="card-preview"><span class="spinner"></span> Création de l'image…</div>
+      </div>
       <div class="actions">
-        <button class="btn primary" id="dl-png" type="button" disabled>Télécharger l'image (.png)</button>
+        <button class="btn x" id="tweet" type="button" disabled>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+          Publier sur X
+        </button>
+        <button class="btn secondary" id="dl-png" type="button" disabled>Télécharger l'image</button>
         <button class="btn secondary" id="share-png" type="button" hidden>Partager…</button>
       </div>
+      <p class="hint" id="tweet-note">X s'ouvre avec ce texte et l'image est copiée : collez-la dans le post (Ctrl+V ou ⌘V). C'est elle qui porte la preuve.</p>
+      <p class="hint">Publiez l'image telle quelle : on la vérifie en l'important en taille réelle dans l'onglet
+        « Vérifier une preuve ». Une image recadrée, réduite ou retouchée n'est plus vérifiable.</p>
     </div>
     <h3>Autres formats</h3>
     <div class="actions">
@@ -295,6 +302,15 @@ async function renderShareImage(bundle) {
       a.href = url;
       a.download = name;
       a.click();
+    });
+    $('tweet').disabled = false;
+    $('tweet').addEventListener('click', async () => {
+      const copied = navigator.clipboard?.write
+        ? navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => true, () => false)
+        : Promise.resolve(false);
+      window.open(`https://x.com/intent/post?text=${encodeURIComponent(tweetText(bundle.claims))}`, '_blank', 'noopener');
+      if (!(await copied)) $('dl-png').click();
+      if (!(await copied)) $('tweet-note').textContent = "L'image a été téléchargée : ajoutez-la au post avant de publier. C'est elle qui porte la preuve.";
     });
     const file = new File([blob], name, { type: 'image/png' });
     if (navigator.canShare?.({ files: [file] })) {

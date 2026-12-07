@@ -28,6 +28,20 @@ export function amountClaimShort(c) {
   return `${s[0].toUpperCase()}${s.slice(1)} ≥ ${euro(Number(c.threshold))}`;
 }
 
+export const SITE = 'impotcible.gwei.limo';
+
+const INDEFINITE = {
+  41: 'un revenu fiscal de référence',
+  '4V': 'un impôt sur le revenu net',
+  '4X': 'une retenue à la source',
+  '4Z': 'des prélèvements sociaux nets',
+};
+
+export function tweetText(c) {
+  const amount = INDEFINITE[c.field] || `un champ ${c.field}`;
+  return `Mon avis d’impôt ${Number(c.year) + 1} indique ${amount} d’au moins ${euro(Number(c.threshold))}\n\nPreuve vérifiable avec ${SITE}`;
+}
+
 /**
  * Proof creation time, as it read on the computer that generated the proof,
  * e.g. "6 décembre 2026 à 15:42:10 (UTC+01:00, Europe/Paris)". null if absent
