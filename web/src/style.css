@@ -31,6 +31,13 @@ header.site .wrap { display: flex; align-items: center; justify-content: space-b
 nav { display: flex; gap: 4px; flex-wrap: wrap; }
 nav a { text-decoration: none; color: var(--muted); padding: 6px 10px; border-radius: 8px; font-size: 0.95rem; }
 nav a.active, nav a:hover { color: var(--accent); background: #edf1f6; }
+/* Narrow screens: the menu goes on its own row under the logo, with short labels. */
+@media (max-width: 640px) {
+  header.site .wrap { flex-wrap: wrap; height: auto; padding-top: 10px; padding-bottom: 6px; row-gap: 6px; }
+  nav { width: 100%; flex-wrap: nowrap; gap: 2px; margin: 0 -10px; }
+  nav a { white-space: nowrap; }
+  .nav-long { display: none; }
+}
 
 main { padding: 32px 20px 48px; }
 .intro h1 { font-size: 1.9rem; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 10px; }
