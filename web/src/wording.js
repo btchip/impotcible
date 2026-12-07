@@ -28,6 +28,21 @@ export function amountClaimShort(c) {
   return `${s[0].toUpperCase()}${s.slice(1)} ≥ ${euro(Number(c.threshold))}`;
 }
 
+export const SITE = 'impotcible.gwei.limo';
+
+const CLAIMS = {
+  41: (y, a) => `Mon foyer a déclaré au moins ${a} de revenus ${y}`,
+  '4V': (y, a) => `J’ai payé au moins ${a} d’impôt sur mes revenus ${y}`,
+  '4X': (y, a) => `J’ai payé au moins ${a} de prélèvement à la source sur mes revenus ${y}`,
+  '4Z': (y, a) => `J’ai payé au moins ${a} de prélèvements sociaux sur mes revenus ${y}`,
+};
+
+export function tweetText(c) {
+  const amount = euro(Number(c.threshold));
+  const claim = (CLAIMS[c.field] || ((y, a) => `Le champ ${c.field} de mon avis sur les revenus ${y} est d’au moins ${a}`))(c.year, amount);
+  return `${claim}\n\n« ${c.statement.trim()} »\n\nPreuve vérifiable avec ${SITE}`;
+}
+
 /**
  * Proof creation time, as it read on the computer that generated the proof,
  * e.g. "6 décembre 2026 à 15:42:10 (UTC+01:00, Europe/Paris)". null if absent
