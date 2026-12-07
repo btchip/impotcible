@@ -182,11 +182,93 @@
         </ul>
         <p class="hint" id="vk-info"></p>
       </section>
+      <!-- ======================= MENTIONS PRESQUE LÉGALES ======================= -->
+      <section id="tab-mentions" class="tab prose" hidden>
+        <h2>Mentions presque légales</h2>
+        <p>
+          « Presque », parce qu'impotcible n'a ni serveur, ni base de données, ni compte utilisateur : c'est une page
+          statique, publiée sur IPFS, dont le code source est
+          <a href="https://github.com/btchip/impotcible" rel="noopener">public</a>.
+        </p>
+
+        <h3>Tout reste sur votre ordinateur</h3>
+        <ul>
+          <li>
+            Votre avis d'impôt (PDF, image ou caméra) est lu par votre navigateur. Le 2D-Doc est décodé, sa signature
+            vérifiée et la preuve calculée sur votre ordinateur. Ni l'avis, ni son contenu, ni le montant ne sont
+            envoyés où que ce soit.
+          </li>
+          <li>
+            Les seules requêtes réseau de la page chargent les fichiers du site lui-même (page, lecteur de PDF, moteur
+            de preuve et ses clés). Aucune ne contient vos données. La liste des clés de la DGFiP fait partie du site :
+            rien n'est demandé à un autre serveur. Vous pouvez le vérifier dans l'onglet « Réseau » des outils de
+            développement de votre navigateur.
+          </li>
+          <li>
+            Pas de cookie, pas de mesure d'audience, pas de publicité, pas de journal : impotcible n'a aucun serveur
+            qui pourrait en tenir un. Le navigateur conserve seulement un <em>service worker</em> technique, qui ajoute
+            deux en-têtes de sécurité dont le moteur de preuve a besoin, et un indicateur pour la session en cours.
+            Aucun des deux ne contient de donnée personnelle.
+          </li>
+          <li>
+            Ce que vous partagez, c'est vous qui le publiez : l'image ou le fichier de preuve montre la phrase, le
+            seuil, l'année des revenus, la date de signature de l'avis et, si vous l'avez demandé, l'identifiant
+            anonyme lié au domaine choisi. Rien d'autre.
+          </li>
+        </ul>
+        <p>
+          impotcible ne traite donc aucune donnée personnelle pour son propre compte : il n'y a rien à consulter,
+          rectifier ou effacer, puisque rien n'est conservé.
+        </p>
+
+        <h3>Hébergement</h3>
+        <p>
+          Le site est publié sur <a href="https://ipfs.tech" rel="noopener">IPFS</a>, un réseau où chaque fichier est
+          désigné par l'empreinte de son contenu. Le nom ENS <strong>impotcible.eth</strong> pointe vers l'adresse
+          IPFS de la version en cours.
+        </p>
+        <p>
+          L'adresse habituelle, <a href="https://impotcible.eth.limo">impotcible.eth.limo</a>, passe par une
+          passerelle publique exploitée par <a href="https://eth.limo" rel="noopener">eth.limo</a>, pas par impotcible.
+          Comme tout serveur web, cette passerelle voit votre adresse IP, l'heure et les fichiers du site demandés, et
+          peut les journaliser selon ses propres règles. Elle ne voit jamais vos données : elles ne quittent pas votre
+          ordinateur.
+        </p>
+        <p>Pour vous passer de tout intermédiaire :</p>
+        <ol>
+          <li>
+            lisez l'enregistrement <code>contenthash</code> de <strong>impotcible.eth</strong> dans ENS, par exemple
+            sur <a href="https://app.ens.domains/impotcible.eth" rel="noopener">app.ens.domains</a> ou avec votre
+            propre nœud Ethereum ; il donne l'identifiant IPFS (CID) du site ;
+          </li>
+          <li>
+            ouvrez ce CID avec votre propre nœud IPFS (IPFS Desktop ou Kubo), sous la forme
+            <code>http://&lt;CID&gt;.ipfs.localhost:8080/</code>, ou avec un navigateur qui gère <code>ipfs://</code>.
+          </li>
+        </ol>
+        <p>
+          Comme le CID est l'empreinte du contenu, les fichiers obtenus sont exactement ceux qui ont été publiés, quel
+          que soit le nœud qui les fournit.
+        </p>
+
+        <h3>Responsabilité</h3>
+        <p>
+          impotcible n'est pas un service de l'administration fiscale et n'a aucun lien avec la DGFiP. C'est un
+          logiciel expérimental, fourni tel quel, sans garantie ; sa cryptographie n'a pas été auditée. Une preuve
+          montre ce que dit un avis d'impôt authentique, pas l'identité de la personne qui la publie.
+        </p>
+        <p>
+          Questions et signalements :
+          <a href="https://github.com/btchip/impotcible/issues" rel="noopener">github.com/btchip/impotcible</a>.
+        </p>
+      </section>
+
     </main>
 
     <footer class="site">
       <div class="wrap">
         <p>impotcible n'est pas un service de l'administration fiscale. Aucune donnée n'est transmise : tout est calculé localement.</p>
+        <p><a href="#mentions">Mentions presque légales</a></p>
         <a class="github" href="https://github.com/btchip/impotcible" rel="noopener" title="Code source sur GitHub" aria-label="Code source sur GitHub">
           <svg viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" focusable="false">
             <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>

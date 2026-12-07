@@ -28,10 +28,10 @@ function show(el, html, kind) {
 
 function route() {
   const hash = location.hash.slice(1);
-  selectTab(['creer', 'verifier', 'comment'].includes(hash) ? hash : 'creer');
+  selectTab(['creer', 'verifier', 'comment', 'mentions'].includes(hash) ? hash : 'creer');
 }
 function selectTab(name) {
-  for (const t of ['creer', 'verifier', 'comment']) $('tab-' + t).hidden = t !== name;
+  for (const t of ['creer', 'verifier', 'comment', 'mentions']) $('tab-' + t).hidden = t !== name;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.dataset.tab === name));
 }
 addEventListener('hashchange', route);
