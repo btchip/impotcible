@@ -118,6 +118,28 @@ export async function run(samples) {
       await tamper('proof of another notice with these claims', (b) => (b.proof = other.proof));
     }
 
+    // Forgery: a notice signed with the attacker's own P-256 key, proven
+    // against that key, presented as signed by a real DGFiP certificate.
+    // Verification must use the trust list's key, whatever the file says.
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
+    const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const b64urlHex = (s) => Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+    const fakeKey = { ...v.key, x: b64urlHex(jwk.x), y: b64urlHex(jwk.y) };
+    const fakeDoc = Object.create(doc);
+    fakeDoc.signature = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, doc.signed));
+    const forged = await prove({ doc: fakeDoc, key: fakeKey, stamp, claims: { statement: 'Faux', field, threshold: amount, domain: '' } });
+    for (const [label, extra] of [
+      ['forged proof (own key) under a DGFiP certificate', {}],
+      ['forged proof with the attacker key in claims.key', { key: { x: fakeKey.x, y: fakeKey.y } }],
+      ['forged proof with the attacker key in claims.key (full key object)', { key: fakeKey }],
+    ]) {
+      const b = structuredClone(forged);
+      Object.assign(b.claims, extra);
+      const r = await verifyBundle(b);
+      check(!r.ok, `rejects ${label}: ${r.errors[0]}`);
+    }
+    await tamper('unexpected claim field', (b) => (b.claims.extra = 1));
+
     let threw = false;
     try {
       await prove({ doc, key: v.key, stamp, claims: { statement: 'x', field, threshold: amount + 1, domain: '' } });

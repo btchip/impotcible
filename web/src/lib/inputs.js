@@ -66,7 +66,7 @@ export async function circuitInputs(doc, key, claims) {
     msg,
     msg_len: doc.signed.length,
     signature: Array.from(lowS(doc.signature)),
-    ...(await publicInputs({ key, ...claims })),
+    ...(await publicInputs({ ...claims, key })),
   };
 }
 

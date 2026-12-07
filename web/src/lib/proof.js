@@ -100,6 +100,22 @@ export async function prove({ doc, key, claims, stamp, onStep = () => {} }) {
 
 // ------------------------------------------------------------------ verify
 
+const BUNDLE_FIELDS = ['format', 'version', 'claims', 'proof'];
+const isStr = (v) => typeof v === 'string';
+const CLAIM_TYPES = {
+  statement: isStr,
+  field: isStr,
+  threshold: (v) => isStr(v) && /^\d{1,20}$/.test(v),
+  domain: isStr,
+  year: Number.isSafeInteger,
+  signatureDate: isStr,
+  ca: isStr,
+  cert: isStr,
+  identifier: (v) => v === null || (isStr(v) && /^0x[0-9a-f]{1,64}$/i.test(v)),
+  createdAt: isStr,
+  timeZone: isStr,
+};
+
 /**
  * Check a proof bundle: the proof must verify with the shipped verifier key,
  * and every claim shown to the user must match the public inputs it commits
@@ -109,13 +125,34 @@ export async function verifyBundle(bundle) {
   if (bundle?.format !== FORMAT || bundle.version !== FORMAT_VERSION || typeof bundle.proof !== 'string') {
     return { ok: false, errors: ["Ce fichier n'est pas une preuve impotcible (format ou version inconnus)."] };
   }
-  const c = bundle.claims || {};
+  const c = bundle.claims;
+  // Only known fields, with their expected types: a file can carry anything,
+  // and no field of it may stand in for what the verifier decides itself
+  // (above all the DGFiP public key, which comes from the trust list only).
+  if (!c || typeof c !== 'object' || Array.isArray(c) || Object.keys(bundle).some((k) => !BUNDLE_FIELDS.includes(k))) {
+    return { ok: false, errors: ["Ce fichier n'est pas une preuve impotcible (format ou version inconnus)."] };
+  }
+  const badField = Object.keys(c).find((k) => !(k in CLAIM_TYPES)) ?? Object.keys(CLAIM_TYPES).find((k) => !CLAIM_TYPES[k](c[k]));
+  if (badField !== undefined) {
+    return { ok: false, errors: [`Revendications mal formées (champ « ${badField} »).`] };
+  }
   const errors = [];
   const key = findKey(c.ca, c.cert);
   if (!key) return { ok: false, errors: [`Le certificat ${c.ca}/${c.cert} n'est pas un certificat DGFiP de la liste de confiance.`], claims: c };
   let expected;
   try {
-    expected = flattenPublicInputs(await publicInputs({ key, ...c }));
+    // The key is the trust list's; every other input is named explicitly.
+    expected = flattenPublicInputs(
+      await publicInputs({
+        key,
+        statement: c.statement,
+        field: c.field,
+        threshold: c.threshold,
+        domain: c.domain,
+        createdAt: c.createdAt,
+        timeZone: c.timeZone,
+      }),
+    );
   } catch {
     return { ok: false, errors: ['Revendications illisibles (champ, seuil, date de création…).'], claims: c };
   }
